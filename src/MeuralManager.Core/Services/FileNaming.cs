@@ -39,7 +39,7 @@ public static class FileNaming
         foreach (var c in name)
             sb.Append(invalid.Contains(c) ? '_' : c);
         var result = sb.ToString().Trim();
-        return string.IsNullOrEmpty(result) ? "untitled" : Truncate(result, 60);
+        return (string.IsNullOrEmpty(result) || result is "." or "..") ? "untitled" : Truncate(result, 60);
     }
 
     public static string GuessExtension(string url, string? contentType)
@@ -47,7 +47,7 @@ public static class FileNaming
         // Prefer the extension already in the URL if it looks like an image extension.
         var pathPart = url.Split('?')[0];
         var urlExt = Path.GetExtension(pathPart);
-        if (!string.IsNullOrEmpty(urlExt) && urlExt.Length <= 5)
+        if (urlExt.ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".gif" or ".webp" or ".bmp")
             return urlExt;
 
         return contentType switch

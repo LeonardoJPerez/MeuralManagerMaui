@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "MeuralManager (Mac Catalyst)": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "nativeDebugging": false
+    }
+  }
+}

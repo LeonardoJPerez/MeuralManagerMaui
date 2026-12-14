@@ -1,3 +1,4 @@
+using MeuralManager.Infrastructure.Services;
 using MeuralManager.Core.Services;
 
 namespace MeuralManager.Web.Services;
@@ -10,8 +11,11 @@ public static class ImageCacheEndpoints
         // miss - see ImageCacheManager.GetOrDownloadImageAsync. {email} identifies which
         // account's cache to use, since more than one account can be signed in against the same
         // running app instance.
-        app.MapGet("/image-cache/{email}/{itemId:long}", async (string email, long itemId, ImageCacheManager cache, HttpContext http, CancellationToken ct) =>
+        app.MapGet("/image-cache/{itemId:long}", async (long itemId, ImageCacheManager cache, HttpContext http, WebSessionFiles sessions, CancellationToken ct) =>
         {
+            if (await RequestSession.LoadAsync(http, sessions) is not { } session)
+                return Results.Unauthorized();
+            var email = session.Email;
             var path = await cache.GetOrDownloadImageAsync(email, itemId, ct);
             if (path is null)
                 return Results.NotFound();

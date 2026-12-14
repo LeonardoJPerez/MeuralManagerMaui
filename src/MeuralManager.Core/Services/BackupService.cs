@@ -14,7 +14,6 @@ public static class BackupService
         IReadOnlyList<MeuralItem> items, string backupDir, IProgress<string>? progress, CancellationToken ct)
     {
         Directory.CreateDirectory(backupDir);
-        using var downloadHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 
         int saved = 0, failed = 0, skipped = 0;
         foreach (var item in items)
@@ -31,7 +30,7 @@ public static class BackupService
 
             try
             {
-                await DownloadToFolderAsync(downloadHttp, item.Id!.Value, item.Name, item.Image, backupDir, ct);
+                await DownloadToFolderAsync( item.Id!.Value, item.Name, item.Image, backupDir, ct);
                 saved++;
                 progress?.Report($"[{saved + failed + skipped}/{items.Count}] Saved \"{displayName}\".");
             }
@@ -52,7 +51,6 @@ public static class BackupService
         var galleryFolder = Path.Combine(galleriesBackupDir, $"{gallery.Id}_{gallerySafeName}");
         Directory.CreateDirectory(galleryFolder);
 
-        using var downloadHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 
         var itemIds = gallery.ItemIds ?? new List<long>();
         int saved = 0, failed = 0, skipped = 0;
@@ -82,7 +80,7 @@ public static class BackupService
 
             try
             {
-                await DownloadToFolderAsync(downloadHttp, itemId, item.Name, item.Image, galleryFolder, ct);
+                await DownloadToFolderAsync( itemId, item.Name, item.Image, galleryFolder, ct);
                 saved++;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -96,13 +94,10 @@ public static class BackupService
     }
 
     private static async Task DownloadToFolderAsync(
-        HttpClient downloadHttp, long itemId, string? itemName, string imageUrl, string folder, CancellationToken ct)
+        long itemId, string? itemName, string imageUrl, string folder, CancellationToken ct)
     {
-        using var resp = await downloadHttp.GetAsync(imageUrl, ct);
-        resp.EnsureSuccessStatusCode();
-        var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
-
-        var ext = FileNaming.GuessExtension(imageUrl, resp.Content.Headers.ContentType?.MediaType);
+        var (bytes, type) = await ImageDownloader.DownloadImageAsync(imageUrl, ct);
+        var ext = FileNaming.GuessExtension(imageUrl, type);
         var safeName = FileNaming.SanitizeFileName(itemName ?? "untitled");
         var fileName = $"{itemId}_{safeName}{ext}";
         var filePath = Path.Combine(folder, fileName);

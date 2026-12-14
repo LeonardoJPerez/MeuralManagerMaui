@@ -1,0 +1,200 @@
+@page "/orphan-uploads"
+@implements IDisposable
+@inject MeuralSessionState Session
+@inject DateDisplay Dates
+@inject BackupArchiveService BackupArchive
+@inject IHostFeatures Host
+
+<div class="page-header">
+    <h1>Orphan Uploads</h1>
+    <p class="page-subtitle">Uploaded images that aren't referenced by any playlist.</p>
+</div>
+
+@if (!Session.HasScanned)
+{
+    <p class="empty-state">Scan your account from the <a href="/">Dashboard</a> first.</p>
+}
+else
+{
+    <div class="toolbar">
+        <span class="toolbar-summary">@Orphans.Count orphan(s) found</span>
+        <div class="toolbar-spacer"></div>
+
+        @if (_busy)
+        {
+            <span class="spinner spinner-inline"></span>
+            <button class="btn btn-ghost" @onclick="Cancel">Cancel</button>
+        }
+
+        @if (Orphans.Count > 0)
+        {
+            @if (_backupId is not null)
+            {
+                <button class="btn btn-secondary" @onclick="DownloadBackupAsync">Save backup ZIP</button>
+            }
+            else
+            {
+                <button class="btn btn-secondary" @onclick="BackupAsync" disabled="@_busy">
+                    @(_phase == Phase.BackingUp ? "Backing up…" : "Back up as ZIP")
+                </button>
+            }
+            <button class="btn btn-danger" @onclick="DeleteAllAsync" disabled="@_busy">
+                @(_phase == Phase.Deleting ? "Deleting…" : "Delete all")
+            </button>
+        }
+    </div>
+
+    @if (Orphans.Count == 0)
+    {
+        <p class="empty-state">No orphan uploads found — nice and tidy.</p>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th class="thumb-col"></th>
+                        <th>Name</th>
+                        <th>Uploaded</th>
+                        <th class="id-col">Item ID</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <Virtualize Items="Orphans" Context="item" ItemSize="57">
+                        <tr>
+                            <td class="thumb-cell">
+                                <ItemImage Item="item" CssClass="thumb-sm" />
+                            </td>
+                            <td>@(item.Name ?? "(untitled)")</td>
+                            <td class="muted">@(Dates.Uploaded(item.CreatedAt) ?? "(unknown)")</td>
+                            <td class="id-col muted">@item.Id</td>
+                        </tr>
+                    </Virtualize>
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+<ActivityLogPanel Log="_log" />
+<ConfirmDialog @ref="_confirm" />
+
+@code {
+    private enum Phase { Idle, BackingUp, Deleting }
+
+    private Phase _phase = Phase.Idle;
+    private bool _busy => _phase != Phase.Idle;
+    private string? _backupId;
+    private async Task DownloadBackupAsync()
+    {
+        if (_backupId is not { } id || !BackupArchive.TryGetDownload(id, Session.Email!, out var zip, out var name))
+        {
+            _log.Append("This backup has expired.");
+            return;
+        }
+
+        try
+        {
+            var location = await Host.DownloadBackupAsync(id, zip, name);
+            if (location is not null)
+                _log.Append($"Saved to {location}.");
+        }
+        catch (IOException)
+        {
+            _log.Append("Could not save the backup.");
+        }
+    }
+
+    private CancellationTokenSource? _cts;
+    private readonly ActivityLog _log = new();
+    private ConfirmDialog _confirm = null!;
+
+    private MeuralApiClient Client => Session.Client!;
+
+    private List<MeuralItem> Orphans => Session.HasScanned
+        ? CleanupService.FindOrphanItems(Session.AllItemsCache ?? [], Session.AllGalleriesCache ?? [])
+        : [];
+
+    protected override void OnInitialized() => _log.Changed += HandleLogChanged;
+
+    private void HandleLogChanged() => InvokeAsync(StateHasChanged);
+
+    private void Cancel() => _cts?.Cancel();
+
+    private async Task BackupAsync()
+    {
+        var orphans = Orphans;
+        _phase = Phase.BackingUp;
+        _backupId = null;
+        var cts = _cts = new CancellationTokenSource();
+        try
+        {
+            var workingDir = BackupArchive.BeginWorkingDirectory(out var id);
+            _log.Append($"Saving copies of {orphans.Count} image(s)...");
+            var summary = await BackupService.BackupItemsAsync(orphans, workingDir, _log.AsProgress(), cts.Token);
+            _log.Append($"Backup finished: {summary.Saved} saved, {summary.Failed} failed, {summary.Skipped} skipped.");
+
+            var fileName = $"meural-orphans-{Dates.Local(DateTime.UtcNow):yyyyMMdd-HHmmss}.zip";
+            BackupArchive.FinishAsZip(id, workingDir, fileName, Session.Email!);
+            _backupId = id;
+            _log.Append("Backup ready - use the download link above.");
+        }
+        catch (OperationCanceledException)
+        {
+            _log.Append("Backup canceled.");
+        }
+        catch (Exception ex)
+        {
+            _log.Append($"Backup failed: {ex.Message}");
+        }
+        finally
+        {
+            _cts?.Dispose();
+            _cts = null;
+            _phase = Phase.Idle;
+        }
+    }
+
+    private async Task DeleteAllAsync()
+    {
+        var orphans = Orphans;
+        if (!await _confirm.AskAsync(
+            "Delete orphan uploads?",
+            $"This will PERMANENTLY delete {orphans.Count} orphaned upload(s) from your Meural account. This cannot be undone.",
+            "Delete all"))
+            return;
+
+        _phase = Phase.Deleting;
+        var cts = _cts = new CancellationTokenSource();
+        try
+        {
+            _log.Append($"Deleting {orphans.Count} item(s) from Meural...");
+            var summary = await CleanupService.DeleteItemsAsync(Client, orphans, _log.AsProgress(), cts.Token);
+            _log.Append($"Finished deleting: {summary.Done} removed, {summary.Failed} failed.");
+            await Session.RemoveItemsAsync(orphans.Where(i => i.Id.HasValue).Select(i => i.Id!.Value));
+            _backupId = null;
+        }
+        catch (OperationCanceledException)
+        {
+            _log.Append("Delete canceled.");
+        }
+        catch (Exception ex)
+        {
+            _log.Append($"Delete failed: {ex.Message}");
+        }
+        finally
+        {
+            _cts?.Dispose();
+            _cts = null;
+            _phase = Phase.Idle;
+        }
+    }
+
+    public void Dispose()
+    {
+        _log.Changed -= HandleLogChanged;
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}

@@ -1,0 +1,83 @@
+@inject MeuralSessionState Session
+@inject MeuralLocalDeviceClient LocalDevice
+
+<div class="settings-group">
+    <h2>Local frame addresses</h2>
+    <p class="muted setting-description">Scan your Meural account on the Dashboard to find linked frames. Enter a private IPv4 address if a linked frame’s address is missing or out of date.</p>
+    @foreach (var frame in Session.AllDevicesCache ?? [])
+    {
+        if (frame.Id is not long id)
+            continue;
+        <label class="field" @key="id">
+            <span>@(frame.Alias ?? $"Frame {id}")</span>
+            <input class="text-input" placeholder="@(frame.LocalIp ?? "192.168.1.25")"
+                   value="@Session.GetFrameAddressOverride(id)" @onchange="e => ChangeAddressAsync(id, e)" disabled="@_busy" />
+        </label>
+    }
+    <p class="muted setting-description">Register a frame by IP for local status, power, and picture controls.</p>
+    <label class="field">
+        <span>Frame name</span>
+        <input class="text-input" @bind="_name" maxlength="80" />
+    </label>
+    <label class="field">
+        <span>Frame IPv4 address</span>
+        <input class="text-input" @bind="_address" placeholder="192.168.1.25" />
+    </label>
+    <button class="btn btn-primary" @onclick="AddAsync" disabled="@_busy">Add local frame</button>
+    <button class="btn btn-secondary" @onclick="TestAsync" disabled="@_busy">Check address</button>
+    @if (_message is not null)
+    {
+        <p role="status">@_message</p>
+    }
+    @foreach (var frame in Session.LocalFrames)
+    {
+        <div class="setting-row" @key="frame.Id">
+            <span>@frame.Alias · @frame.LocalIp</span>
+            <button class="btn btn-secondary" disabled="@_busy" @onclick="() => RemoveAsync(frame.Id!.Value)">Remove</button>
+        </div>
+    }
+</div>
+
+@code {
+    private string _name = "";
+    private string _address = "";
+    private string? _message;
+    private bool _busy;
+
+    private Task ChangeAddressAsync(long id, ChangeEventArgs e) =>
+        RunAsync(() => Session.SetFrameAddressAsync(id, e.Value?.ToString()), "Frame address saved.");
+
+    private Task AddAsync() => RunAsync(async () =>
+    {
+        await Session.AddLocalFrameAsync(_name, _address);
+        _name = _address = "";
+    }, "Local frame added.");
+
+    private Task RemoveAsync(long id) => RunAsync(() => Session.RemoveLocalFrameAsync(id), "Local frame removed.");
+
+    private async Task TestAsync()
+    {
+        _busy = true;
+        _message = "Checking address…";
+        try
+        {
+            if (!NetworkTargets.TryFrameAddress(_address.Trim(), out var ip))
+            {
+                _message = "Enter a private IPv4 address, such as 192.168.1.25.";
+                return;
+            }
+
+            var sleeping = await LocalDevice.GetSleepStatusAsync(ip.ToString());
+            _message = sleeping switch { true => "Frame is asleep.", false => "Frame is awake.", _ => "No frame status received." };
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task RunAsync(Func<Task> action, string success)
+    {
+        _busy = true;
+        try { await action(); _message = success; }
+        catch (ArgumentException ex) { _message = ex.Message; }
+        finally { _busy = false; }
+    }
+}

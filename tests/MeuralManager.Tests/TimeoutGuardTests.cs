@@ -3,6 +3,7 @@ using MeuralManager.Core.Api;
 using MeuralManager.Core.Models;
 using MeuralManager.Core.Services;
 using MeuralManager.Web.Services;
+using MeuralManager.Shared.Services;
 
 namespace MeuralManager.Tests;
 

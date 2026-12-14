@@ -1,0 +1,62 @@
+@implements IAsyncDisposable
+@inject MediaBridge Media
+@inject IHostFeatures Host
+
+<img src="@_resolved" @attributes="Attributes" @onerror="OnError" />
+
+@code {
+    [Parameter, EditorRequired] public string? Source { get; set; }
+    [Parameter] public EventCallback OnError { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attributes { get; set; }
+
+    private string? _requested;
+    private string? _resolved;
+    private CancellationTokenSource? _pending;
+    private bool _disposed;
+
+    protected override void OnParametersSet()
+    {
+        if (Host.UsesHttpMedia)
+            _resolved = Source;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Host.UsesHttpMedia || Source == _requested)
+            return;
+
+        _pending?.Cancel();
+        using var next = new CancellationTokenSource();
+        _pending = next;
+        var source = _requested = Source;
+        var previous = _resolved;
+        try
+        {
+            var resolved = source is null ? null : await Media.ResolveAsync(source, next.Token);
+            if (_disposed || next.IsCancellationRequested)
+            {
+                await Media.ReleaseAsync(resolved);
+                return;
+            }
+
+            _resolved = resolved;
+            await Media.ReleaseAsync(previous);
+            if (source is not null && resolved is null)
+                await OnError.InvokeAsync();
+            StateHasChanged();
+        }
+        finally
+        {
+            if (_pending == next)
+                _pending = null;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        _pending?.Cancel();
+        if (!Host.UsesHttpMedia)
+            await Media.ReleaseAsync(_resolved);
+    }
+}

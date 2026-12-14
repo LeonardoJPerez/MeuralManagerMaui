@@ -1,3 +1,5 @@
+using MeuralManager.Core.Hosting;
+using MeuralManager.Infrastructure.Services;
 using System.Security.Cryptography;
 using System.Text;
 using MeuralManager.Core.Data;
@@ -11,15 +13,9 @@ namespace MeuralManager.Web.Services;
 // the DB can't be used to call it, and losing the Data Protection keys doesn't break it.
 public static class HomepageEndpoints
 {
-    public const string TokenHashSettingKey = "HomepageApiTokenHash";
-
-    public static string HashToken(string token) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
-
-    public static void MapHomepageEndpoints(this WebApplication app)
+    public static void MapHomepageEndpoints(this WebApplication app, AppPaths paths)
     {
-        var cacheRoot = Environment.GetEnvironmentVariable("CACHE_ROOT_PATH")
-            ?? Path.Combine(app.Environment.ContentRootPath, "cache");
+        var cacheRoot = paths.CacheRoot;
 
         app.MapGet("/api/homepage/stats", async (HttpContext http, CancellationToken ct) =>
         {
@@ -27,14 +23,14 @@ public static class HomepageEndpoints
             if (string.IsNullOrWhiteSpace(token) || !Directory.Exists(cacheRoot))
                 return Results.Unauthorized();
 
-            var hash = Encoding.ASCII.GetBytes(HashToken(token.Trim()));
+            var hash = Encoding.ASCII.GetBytes(HomepageToken.Hash(token.Trim()));
 
             // One DB per account that has ever signed in - a handful at most, so checking each
             // one per poll is cheaper than keeping a token index in sync.
             foreach (var dbPath in Directory.EnumerateFiles(cacheRoot, "meural-cache.db", SearchOption.AllDirectories))
             {
                 var store = new PlaylistCacheStore(dbPath);
-                var stored = await store.GetSettingAsync(TokenHashSettingKey, ct);
+                var stored = await store.GetSettingAsync(HomepageToken.SettingKey, ct);
                 if (stored is null || !CryptographicOperations.FixedTimeEquals(hash, Encoding.ASCII.GetBytes(stored)))
                     continue;
 

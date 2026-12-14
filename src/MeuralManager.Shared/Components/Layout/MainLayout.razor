@@ -1,0 +1,207 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject MeuralSessionState Session
+@inject IAccountSessionStore SessionStore
+@inject UserPreferencesStore Preferences
+@inject IJSRuntime JS
+@inject DateDisplay Dates
+
+@if (_checkingSession)
+{
+    <div class="session-check">
+        <div class="spinner"></div>
+        <p>Checking for a saved session…</p>
+    </div>
+}
+else if (!Session.IsAuthenticated)
+{
+    <Login />
+}
+else
+{
+    <div class="app-shell">
+        <NavMenu Email="@Session.Email" OnSignOut="SignOutAsync" ImmichEnabled="_immichEnabled" ImageBackupEnabled="_imageBackupEnabled" />
+        <div class="app-main-wrap">
+            <main class="app-main">
+                <WhatsNewBanner />
+                <ErrorBoundary @ref="_errorBoundary" @key="_bodyKey">
+                    <ChildContent>
+                        @Body
+                    </ChildContent>
+                    <ErrorContent Context="ex">
+                        <div class="error-boundary">
+                            <h2>Something went wrong</h2>
+                            <p class="muted">
+                                @ex.GetType().Name: @ex.Message
+                            </p>
+                            <p class="muted">
+                                This page hit an unexpected error instead of just hanging - it's been logged server-side.
+                            </p>
+                            <div class="error-boundary-actions">
+                                <button class="btn btn-primary" @onclick="RecoverFromError">Try again</button>
+                                <a class="btn btn-ghost" href="/">Back to Dashboard</a>
+                            </div>
+                        </div>
+                    </ErrorContent>
+                </ErrorBoundary>
+            </main>
+
+            @if (_remoteControlEnabled && Session.RemoteFrames.Count > 0)
+            {
+                <FrameRemoteBar />
+            }
+        </div>
+    </div>
+
+    @if (Session.IsScanning)
+    {
+        <div class="scan-lock-backdrop">
+            <div class="scan-lock-card">
+                <BrandMark Busy="true" />
+                <h3>Scanning your account…</h3>
+                <p class="muted">Please don't navigate away - this will only take a moment.</p>
+                <ActivityLogPanel Log="Session.ScanLog" />
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private bool _checkingSession = true;
+    private bool _remoteControlEnabled = true;
+    private bool _immichEnabled;
+    private bool _imageBackupEnabled;
+    private ErrorBoundary? _errorBoundary;
+
+    private void RecoverFromError() => _errorBoundary?.Recover();
+
+    protected override void OnInitialized()
+    {
+        Session.Changed += HandleSessionChanged;
+        Preferences.Changed += HandlePreferencesChanged;
+        Dates.Changed += HandleDatesChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        try
+        {
+            // The feature toggles are per-account (in the account's DB), so they're loaded once
+            // sign-in completes - see HandleSessionChanged - not here, before there's an account.
+            var saved = await SessionStore.LoadAsync();
+            if (saved is null)
+                return;
+
+            var client = new MeuralApiClient(saved.TrustId);
+            if (await client.TryRestoreSessionAsync(saved.RefreshToken))
+            {
+                try
+                {
+                    await SessionStore.SaveAsync(new StoredSession(
+                        saved.Email, client.RefreshToken!, client.TrustId, client.ExpiresAt));
+                }
+                catch (Exception)
+                {
+                    // Session persistence is optional for a successful sign-in.
+                }
+                await Session.SetAuthenticatedAsync(client, saved.Email);
+            }
+            else
+            {
+                client.Dispose();
+                await SessionStore.ClearAsync();
+            }
+        }
+        catch (Exception)
+        {
+            // An unavailable saved session leaves the sign-in form available.
+        }
+        finally
+        {
+            _checkingSession = false;
+            StateHasChanged();
+        }
+    }
+
+    // Session.Changed also fires on every scan-progress tick, so the toggles are only (re)loaded on
+    // the signed-out -> signed-in transition rather than on each one.
+    private bool _togglesLoaded;
+
+    private void HandleSessionChanged() => InvokeAsync(async () =>
+    {
+        if (!Session.IsAuthenticated)
+            _togglesLoaded = false;
+        else if (!_togglesLoaded)
+        {
+            _togglesLoaded = true;
+            await LoadTogglesAsync();
+            // The account's theme can differ from the one this browser used last (another browser
+            // changed it, or it's a different account), so it's applied on every sign-in.
+            await JS.InvokeVoidAsync("meuralTheme.apply", (await Session.LoadThemeAsync()).ToString());
+            await ApplyRegionAsync();
+        }
+
+        StateHasChanged();
+    });
+
+    private void HandleDatesChanged() => InvokeAsync(StateHasChanged);
+
+    private void HandlePreferencesChanged() => InvokeAsync(async () =>
+    {
+        await LoadTogglesAsync();
+        StateHasChanged();
+    });
+
+    private async Task LoadTogglesAsync()
+    {
+        var prefs = await Preferences.LoadAsync();
+        _remoteControlEnabled = prefs.RemoteControlEnabled;
+        _immichEnabled = prefs.ImmichEnabled;
+        _imageBackupEnabled = prefs.ImageBackupEnabled;
+    }
+
+    // MeuralSessionState applies the account's saved region format and time zone on sign-in. An
+    // account that never saved them starts from this browser's language and time zone, saved
+    // right away so every browser shows the same. The page already rendered with the defaults,
+    // so it's built again once (_bodyKey) - pages don't listen for date changes themselves.
+    private int _bodyKey;
+
+    private async Task ApplyRegionAsync()
+    {
+        var (region, timeZone) = await Session.LoadRegionAsync();
+        if (Regions.Normalize(region) is not null && Regions.IsKnownTimeZone(timeZone))
+            return;
+        try
+        {
+            var browser = await JS.InvokeAsync<BrowserRegion>("meuralRegion.browser");
+            region = Regions.Normalize(region) ?? Regions.FromBrowser(browser.Language);
+            timeZone = Regions.IsKnownTimeZone(timeZone) ? timeZone
+                : Regions.IsKnownTimeZone(browser.TimeZone) ? browser.TimeZone : Regions.DefaultTimeZone;
+            await Session.SaveRegionAsync(region, timeZone!);
+            Dates.Apply(region, timeZone);
+            _bodyKey++;
+        }
+        catch (JSException)
+        {
+            // No guess from the browser: keep the defaults, save nothing.
+        }
+    }
+
+    private sealed record BrowserRegion(string? Language, string? TimeZone);
+
+    private async Task SignOutAsync()
+    {
+        await SessionStore.ClearAsync();
+        Session.SignOut();
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= HandleSessionChanged;
+        Preferences.Changed -= HandlePreferencesChanged;
+        Dates.Changed -= HandleDatesChanged;
+    }
+}

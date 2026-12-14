@@ -25,7 +25,6 @@ src/MeuralManager.Web/keys/
 # Secrets and machine-local configuration
 .env
 .env.*
-!.env.example
 appsettings.*.local.json
 secrets.json
 *.pfx

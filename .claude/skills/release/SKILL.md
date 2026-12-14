@@ -17,7 +17,7 @@ Stops only at: the up-front questions, a major-version question from the depende
 
 ## 2. Checks
 
-- `dotnet list MeuralManager.slnx package --outdated`, the base images in `Dockerfile`, the Actions in `.github/workflows/docker-publish.yml`, bundled JS under `wwwroot`. Bump patch/minor; ask about majors.
+- Check `dotnet list MeuralManager.slnx package --outdated`, the Actions in `.github/workflows/standalone.yml`, and the bundled JavaScript under `wwwroot`. Bump patch or minor versions and ask about majors.
 - Model check if the last one (see the model-check memory) was in an earlier month: read the official Anthropic and OpenAI model pages, update `DefaultClaudeModel` / `DefaultOpenAiModel` in `src/MeuralManager.Core/Models/AiSettings.cs` if a cheaper current vision model replaced them or one is retired. Update the memory's "Last check" line.
 
 ## 3. Do the work
@@ -36,7 +36,7 @@ Nothing public yet. Stop any instance of mine, say "ready, start it in Visual St
 1. Push the branch, `gh pr create` (no session link or Claude Code footer).
 2. `gh pr merge <n> --merge --match-head-commit <sha>` as its own command; confirm it merged. If GitHub says the head is out of date right after a push, close and reopen the PR.
 3. `git checkout master && git pull --ff-only origin master`.
-4. `git tag -a vX.Y.Z -m "X.Y.Z" && git push origin vX.Y.Z` (triggers the Docker publish workflow).
+4. `git tag -a vX.Y.Z -m "X.Y.Z" && git push origin vX.Y.Z` (triggers the standalone build workflow).
 5. Extract the notes: `awk '/^## X\.Y\.Z /{f=1;next} /^## /{f=0} f' CHANGELOG.md > <scratchpad>/notes.md`, then `gh release create vX.Y.Z --title "X.Y.Z" --notes-file <scratchpad>/notes.md`. Title is the bare version.
 
 ## 6. Clean up

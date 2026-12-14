@@ -1,54 +1,76 @@
-using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using MeuralManager.Core.Hosting;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace MeuralManager.Web.Services;
 
-// Browser-side equivalent of the WinForms app's AppSettings: persists the Meural refresh
-// session (not the password) so a returning visit can silently re-authenticate. Backed by
-// ProtectedLocalStorage, which encrypts the payload with ASP.NET Core Data Protection before
-// it ever reaches the browser's localStorage - there's no server-side session store, so this
-// works the same whether one person or several share the container.
-public sealed class WebSessionStore(ProtectedLocalStorage storage)
+internal sealed class WebSessionFiles(AppPaths paths, IDataProtectionProvider provider)
 {
-    private const string Key = "meuralmanager.session";
+    private readonly IDataProtector _protector = provider.CreateProtector("MeuralManager.Web.Session.v1");
+    private readonly string _directory = Path.Combine(paths.DataRoot, "sessions");
 
-    public sealed record StoredSession(string Email, string RefreshToken, string TrustId, double ExpiresAt);
+    private string GetPath(string id) =>
+        Path.Combine(_directory, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id))));
 
-    public async Task<StoredSession?> LoadAsync()
+    public async Task<StoredSession?> LoadAsync(string id)
     {
         try
         {
-            var result = await storage.GetAsync<StoredSession>(Key);
-            return result.Success ? result.Value : null;
+            var path = GetPath(id);
+            if (!File.Exists(path) || File.GetLastWriteTimeUtc(path) < DateTime.UtcNow.AddDays(-30))
+                return null;
+            return JsonSerializer.Deserialize<StoredSession>(_protector.Unprotect(await File.ReadAllTextAsync(path)));
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or JsonException)
         {
-            // JS interop isn't available yet (e.g. still prerendering) or the stored payload
-            // can't be decrypted (e.g. Data Protection keys rotated) - treat both as "no session".
             return null;
         }
     }
 
-    public async Task SaveAsync(StoredSession session)
+    public async Task SaveAsync(string id, StoredSession session)
     {
+        Directory.CreateDirectory(_directory);
+        var temporary = Path.Combine(_directory, Path.GetRandomFileName());
         try
         {
-            await storage.SetAsync(Key, session);
+            await File.WriteAllTextAsync(temporary, _protector.Protect(JsonSerializer.Serialize(session)));
+            File.Move(temporary, GetPath(id), overwrite: true);
         }
-        catch
+        finally
         {
-            // Best-effort only - failing to persist the session shouldn't block sign-in.
+            File.Delete(temporary);
         }
+    }
+
+    public void Clear(string id) => File.Delete(GetPath(id));
+}
+
+internal sealed class WebSessionStore(AuthenticationStateProvider authentication, WebSessionFiles files) : IAccountSessionStore
+{
+    private async Task<string?> GetIdAsync() =>
+        (await authentication.GetAuthenticationStateAsync()).User.FindFirst(WebAccess.SessionClaim)?.Value;
+
+    public async Task<StoredSession?> LoadAsync() => await GetIdAsync() is { } id ? await files.LoadAsync(id) : null;
+
+    public async Task SaveAsync(StoredSession session)
+    {
+        if (await GetIdAsync() is { } id)
+            await files.SaveAsync(id, session);
     }
 
     public async Task ClearAsync()
     {
-        try
-        {
-            await storage.DeleteAsync(Key);
-        }
-        catch
-        {
-            // Best-effort only.
-        }
+        if (await GetIdAsync() is { } id)
+            files.Clear(id);
     }
+}
+
+internal sealed class WebSecretProtector(IDataProtectionProvider provider) : ISecretProtector
+{
+    private readonly IDataProtector _protector = provider.CreateProtector("MeuralManager.Web.AiSettings");
+    public Task<string> ProtectAsync(string value) => Task.FromResult(_protector.Protect(value));
+    public Task<string> UnprotectAsync(string value) => Task.FromResult(_protector.Unprotect(value));
 }

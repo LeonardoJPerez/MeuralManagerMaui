@@ -1,5 +1,6 @@
 using MeuralManager.Core.Localization;
-using MeuralManager.Web.Services;
+using MeuralManager.Core.Services;
+using MeuralManager.Shared.Services;
 
 namespace MeuralManager.Tests;
 

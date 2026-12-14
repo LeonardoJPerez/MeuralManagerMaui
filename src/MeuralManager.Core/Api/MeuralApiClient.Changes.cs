@@ -174,6 +174,7 @@ public sealed partial class MeuralApiClient
 
     public async Task<MeuralItem> UploadItemAsync(string filePath, string? name, IProgress<string>? progress = null, CancellationToken ct = default)
     {
+        var contentType = await ImageUploadValidation.GetContentTypeAsync(filePath, ct);
         await EnsureFreshTokenAsync(ct);
 
         // An uploaded image first gets a random name from Meural (renamed below), so the check
@@ -185,7 +186,7 @@ public sealed partial class MeuralApiClient
 
         progress?.Report($"Uploading \"{Path.GetFileName(filePath)}\"...");
         var item = await GuardedAsync(
-            t => PostItemAsync(filePath, _uploadHttp, t),
+            t => PostItemAsync(filePath, contentType, _uploadHttp, t),
             async t =>
             {
                 var candidates = (await GetNewestItemsAsync(t))
@@ -210,11 +211,11 @@ public sealed partial class MeuralApiClient
         return item;
     }
 
-    private async Task<MeuralItem> PostItemAsync(string filePath, HttpClient http, CancellationToken ct)
+    private async Task<MeuralItem> PostItemAsync(string filePath, string contentType, HttpClient http, CancellationToken ct)
     {
         using var fileStream = File.OpenRead(filePath);
         using var streamContent = new StreamContent(fileStream);
-        streamContent.Headers.ContentType = new MediaTypeHeaderValue(FileNaming.GuessContentType(filePath));
+        streamContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
 
         using var form = new MultipartFormDataContent
         {

@@ -1,3 +1,4 @@
+using MeuralManager.Core.Hosting;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -42,9 +43,9 @@ public sealed class ImmichApiClient : IDisposable
     public ImmichApiClient(string serverUrl, string apiKey, string serverName = "Immich")
     {
         _serverName = serverName;
-        _http = new HttpClient
+        _http = new HttpClient(NetworkTargets.DirectHandler(allowPrivate: true))
         {
-            BaseAddress = new Uri(NormalizeServerUrl(serverUrl) + "/api/"),
+            BaseAddress = new Uri(NetworkTargets.PhotoSourceUri(NormalizeServerUrl(serverUrl)).AbsoluteUri.TrimEnd('/') + "/api/"),
             Timeout = HttpTimeout,
         };
         _http.DefaultRequestHeaders.Add("x-api-key", apiKey);

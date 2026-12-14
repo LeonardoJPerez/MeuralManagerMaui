@@ -11,21 +11,22 @@
     @* Applies the theme this browser last used before the stylesheet paints, so a forced Dark or
        Light doesn't flash the system theme first (theme.js keeps it in sync with Settings). *@
     <script>try { var t = localStorage.getItem("meuralmanager.theme"); if (t) document.documentElement.setAttribute("data-theme", t); } catch (e) { }</script>
-    <link rel="stylesheet" href="@Assets["css/app.css"]" />
-    <link rel="icon" type="image/svg+xml" href="@Assets["favicon.svg"]" />
+    <link rel="stylesheet" href="@Assets["_content/MeuralManager.Shared/css/app.css"]" />
+    <link rel="icon" type="image/svg+xml" href="@Assets["_content/MeuralManager.Shared/favicon.svg"]" />
     <ImportMap />
     <HeadOutlet @rendermode="PageRenderMode" />
 </head>
 <body>
     <Routes @rendermode="PageRenderMode" />
     <ReconnectModal />
+    <script src="@Assets["_content/MeuralManager.Shared/js/host.js"]"></script>
     <script src="@Assets["_framework/blazor.web.js"]"></script>
-    <script src="@Assets["js/splitter.js"]"></script>
-    <script src="@Assets["js/cropper.js"]"></script>
-    <script src="@Assets["js/infinite-scroll.js"]"></script>
-    <script src="@Assets["js/brand-motion.js"]"></script>
-    <script src="@Assets["js/theme.js"]"></script>
-    <script src="@Assets["js/region.js"]"></script>
+    <script src="@Assets["_content/MeuralManager.Shared/js/splitter.js"]"></script>
+    <script src="@Assets["_content/MeuralManager.Shared/js/cropper.js"]"></script>
+    <script src="@Assets["_content/MeuralManager.Shared/js/infinite-scroll.js"]"></script>
+    <script src="@Assets["_content/MeuralManager.Shared/js/brand-motion.js"]"></script>
+    <script src="@Assets["_content/MeuralManager.Shared/js/theme.js"]"></script>
+    <script src="@Assets["_content/MeuralManager.Shared/js/region.js"]"></script>
     <script src="@Assets["js/reconnect.js"]"></script>
 </body>
 </html>

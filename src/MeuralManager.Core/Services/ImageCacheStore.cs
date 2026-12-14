@@ -58,12 +58,21 @@ public static class ImageCacheStore
 
             try
             {
-                var bytes = await ImageDownloader.DownloadAsync(url, ct);
+                var (bytes, type) = await ImageDownloader.DownloadImageAsync(url, ct);
                 Directory.CreateDirectory(cacheDir);
-                var ext = FileNaming.GuessExtension(url, contentType: null);
+                var ext = FileNaming.GuessExtension(url, type);
                 var path = Path.Combine(cacheDir, $"{itemId}{ext}");
-                await File.WriteAllBytesAsync(path, bytes, ct);
-                return path;
+                var temporary = Path.Combine(cacheDir, $".{Guid.NewGuid():N}.tmp");
+                try
+                {
+                    await File.WriteAllBytesAsync(temporary, bytes, ct);
+                    File.Move(temporary, path, overwrite: true);
+                    return path;
+                }
+                finally
+                {
+                    File.Delete(temporary);
+                }
             }
             catch (HttpRequestException) when (attempt == 0)
             {

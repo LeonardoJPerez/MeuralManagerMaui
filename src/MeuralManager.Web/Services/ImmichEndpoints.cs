@@ -1,3 +1,4 @@
+using MeuralManager.Infrastructure.Services;
 using MeuralManager.Core.Api;
 using MeuralManager.Core.Models;
 
@@ -11,9 +12,10 @@ public static class ImmichEndpoints
         // added server-side. Only ids shaped like the sources' own (see IsAssetId) are forwarded
         // into a request path; anything else is rejected outright.
         app.MapGet("/immich-proxy/{token}/asset/{assetId}/{size}", async (
-            string token, string assetId, string size, ImmichProxyRegistry registry, HttpContext http, CancellationToken ct) =>
+            string token, string assetId, string size, ImmichProxyRegistry registry, HttpContext http, WebSessionFiles sessions, CancellationToken ct) =>
         {
-            if (registry.Get(token) is not { } client)
+            if (await RequestSession.LoadAsync(http, sessions) is not { } session ||
+                registry.Get(token, session.Email) is not { } client)
                 return Results.NotFound();
             if (!IsAssetId(assetId) || size is not ("thumbnail" or "preview" or "fullsize"))
                 return Results.BadRequest();
@@ -27,9 +29,10 @@ public static class ImmichEndpoints
         // type because that's what decides "original or converted", and the search results it
         // came from already carry it.
         app.MapGet("/immich-proxy/{token}/image/{assetId}", async (
-            string token, string assetId, string? mime, ImmichProxyRegistry registry, HttpContext http, CancellationToken ct) =>
+            string token, string assetId, string? mime, ImmichProxyRegistry registry, HttpContext http, WebSessionFiles sessions, CancellationToken ct) =>
         {
-            if (registry.Get(token) is not { } client)
+            if (await RequestSession.LoadAsync(http, sessions) is not { } session ||
+                registry.Get(token, session.Email) is not { } client)
                 return Results.NotFound();
             if (!IsAssetId(assetId))
                 return Results.BadRequest();
@@ -39,9 +42,10 @@ public static class ImmichEndpoints
         }).WithMetadata(new SkipStatusCodePages());
 
         app.MapGet("/immich-proxy/{token}/person/{personId}", async (
-            string token, string personId, ImmichProxyRegistry registry, HttpContext http, CancellationToken ct) =>
+            string token, string personId, ImmichProxyRegistry registry, HttpContext http, WebSessionFiles sessions, CancellationToken ct) =>
         {
-            if (registry.Get(token) is not { } client)
+            if (await RequestSession.LoadAsync(http, sessions) is not { } session ||
+                registry.Get(token, session.Email) is not { } client)
                 return Results.NotFound();
             if (!Guid.TryParse(personId, out _))
                 return Results.BadRequest();
@@ -71,6 +75,8 @@ public static class ImmichEndpoints
         http.Response.RegisterForDispose(response);
         http.Response.Headers.CacheControl = "private, max-age=86400";
         var contentType = response.Content.Headers.ContentType?.MediaType ?? "image/jpeg";
-        return Results.Stream(await response.Content.ReadAsStreamAsync(), contentType);
+        return contentType is "image/jpeg" or "image/png" or "image/webp" or "image/gif" or "image/bmp"
+            ? Results.Stream(await response.Content.ReadAsStreamAsync(), contentType)
+            : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
     }
 }

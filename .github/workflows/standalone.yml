@@ -1,0 +1,75 @@
+name: Standalone builds
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet build MeuralManager.slnx -c Release
+      - run: dotnet test MeuralManager.slnx -c Release --no-build
+
+  web:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [osx-arm64, osx-x64, linux-arm64, linux-x64, win-x64]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: scripts/publish-web.sh ${{ matrix.rid }}
+      - name: Smoke test the self-contained Linux executable
+        if: matrix.rid == 'linux-x64'
+        run: scripts/smoke-web.sh publish/web-linux-x64
+      - name: Package executable permissions
+        run: tar -czf publish/web-${{ matrix.rid }}.tar.gz -C publish web-${{ matrix.rid }}
+      - uses: actions/upload-artifact@v6
+        with:
+          name: web-${{ matrix.rid }}
+          path: publish/web-${{ matrix.rid }}.tar.gz
+
+  macos:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: xcodebuild -version
+      - run: dotnet workload install maui-maccatalyst
+      - run: scripts/publish-macos.sh arm64
+      - uses: actions/upload-artifact@v6
+        with:
+          name: macos-arm64
+          path: |
+            publish/macos-arm64/MeuralManager-macos-arm64.zip
+            LICENSE
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet workload install maui-windows
+      - run: ./scripts/publish-windows.ps1 x64
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-x64
+          path: publish/windows-x64.zip

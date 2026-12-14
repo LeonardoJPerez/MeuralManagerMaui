@@ -1,5 +1,5 @@
 # Keep LF line endings everywhere (repo and working copy) regardless of the machine's
-# core.autocrlf, so Windows checkouts match what the Linux Docker build sees.
+# core.autocrlf, so Windows and Linux checkouts use the same line endings.
 * text=auto eol=lf
 
 # Windows-only scripts need CRLF.

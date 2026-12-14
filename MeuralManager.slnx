@@ -1,7 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/MeuralManager.Core/MeuralManager.Core.csproj" />
+    <Project Path="src/MeuralManager.Infrastructure/MeuralManager.Infrastructure.csproj" />
+    <Project Path="src/MeuralManager.Shared/MeuralManager.Shared.csproj" />
     <Project Path="src/MeuralManager.Web/MeuralManager.Web.csproj" />
+    <Project Path="src/MeuralManager.Maui/MeuralManager.Maui.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MeuralManager.Tests/MeuralManager.Tests.csproj" />

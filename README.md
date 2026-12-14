@@ -1,10 +1,64 @@
 # Meural Manager
 
-A self-hosted web app for managing a Meural ("Canvas" digital art frame) cloud account — the
-playlist and cleanup tools the official Meural app doesn't give you.
+MeuralManager manages Meural Canvas uploads, playlists, and frames. The MAUI desktop app is
+available for macOS and Windows. The standalone web app runs on macOS, Linux, and Windows.
+Both use your Meural account for cloud features and connect to Canvas frames directly from
+the computer running the application.
 
-There's no separate account system — you sign in with your own Meural (Netgear) credentials, the
-same ones you use in the Meural app.
+## Run the app
+
+### macOS desktop
+
+Download and extract the Apple Silicon (`arm64`) package, then open `MeuralManager.app`.
+To build and run it from a Mac, install the .NET 10 SDK, Xcode, and the Mac Catalyst
+workload, then run these commands from the repository root:
+
+```sh
+dotnet workload install maui-maccatalyst
+scripts/publish-macos.sh arm64
+open publish/macos-arm64/MeuralManager.app
+```
+
+For development/debugging in VS Code, open the MAUI project, select the **MeuralManager
+(Mac Catalyst)** launch profile and press F5. Or run:
+
+```sh
+dotnet run --project src/MeuralManager.Maui -c Debug -f net10.0-maccatalyst -r maccatalyst-arm64 --launch-profile "MeuralManager (Mac Catalyst)"
+```
+
+The publish script also accepts `x64` for Intel Macs and `universal` for a combined app
+where the installed Xcode and workload support both architectures. Local builds use ad hoc
+signing. See [macOS installation and distribution](docs/distribution.md#macos-desktop) for
+public distribution and signing details. Grant Local Network access if macOS prompts when
+you use the Canvas controls.
+
+### Windows desktop
+
+Extract the Windows desktop package and run `MeuralManager.exe`. Windows needs the Microsoft
+Edge WebView2 Runtime. To build on Windows, install the .NET 10 SDK and MAUI Windows
+workload, then run `pwsh ./scripts/publish-windows.ps1 x64` from the repository root. The
+script also accepts `arm64` for Windows ARM devices. See [Windows desktop installation](docs/distribution.md#windows-desktop).
+
+### Web app on macOS, Linux, or Windows
+
+The web package includes .NET. Extract the archive for your operating system and start it
+from the extracted directory:
+
+```sh
+./start-web.sh --urls http://127.0.0.1:5080
+```
+
+On Windows, run `start-web.ps1 --urls http://127.0.0.1:5080` in PowerShell, or launch
+`MeuralManager.Web.exe` directly. Then open
+[http://127.0.0.1:5080](http://127.0.0.1:5080). The web app defaults to localhost. To build
+all currently packaged web targets (macOS ARM64/x64, Linux ARM64/x64, and Windows x64),
+run `scripts/publish-web.sh` on a machine with the .NET 10 SDK. To build one target, pass
+its runtime identifier, such as `scripts/publish-web.sh linux-arm64`. See
+[web configuration and distribution](docs/distribution.md#self-contained-web-app) before
+enabling access from other computers.
+
+iOS and Android MAUI targets are not currently available; the supported mobile option is
+the responsive web app in a mobile browser.
 
 This is an unofficial tool, not affiliated with or endorsed by Netgear or Meural. "Meural" and the
 Meural logo are trademarks of their owner.
@@ -52,12 +106,12 @@ own frame picker. Turn it off in Settings if it doesn't apply to you.
 Unlike the rest of the app, this talks directly to the frame over your local network instead of
 through Meural's cloud, so it needs:
 
-- **A fixed local IP for the frame** — set a DHCP reservation for it in your router. This app
-  only learns a frame's IP from an account scan, so if the IP changes afterward the toolbar shows
-  that frame as unreachable until the next scan.
-- **Network access from wherever this app runs** to that IP — the default Docker setup below
-  works out of the box (outbound LAN access isn't blocked by container networking), but a more
-  locked-down network setup might need adjusting.
+- Scan your Meural account from the Dashboard to find linked frames and their last reported
+  local addresses. Under **Settings → Local frame addresses**, override a stale address or
+  add a frame manually by private IPv4 address. An IP-only frame supports local status,
+  power, and picture navigation. Cloud playlist operations use a linked Meural frame.
+- The desktop or web host must be able to route to the frame. On macOS, grant local network
+  access if prompted.
 
 ## Immich (optional)
 
@@ -93,89 +147,41 @@ Pick a region format and time zone in Settings. Every date and time in the app f
 upload dates, the last scan, the Activity Log and photo dates. The first guess comes from your
 browser.
 
-## Stats API
+## Web stats API
 
 A small API that returns your playlist count, image count and last scan time, for dashboards like
 [Homepage](https://gethomepage.dev). Create a token in Settings.
 
 ```powershell
-Invoke-RestMethod http://localhost:8080/api/homepage/stats -Headers @{ 'X-API-Key' = '<token>' }
+Invoke-RestMethod http://127.0.0.1:5080/api/homepage/stats -Headers @{ 'X-API-Key' = '<token>' }
 ```
 
-## Privacy and intended use
+## Local data and web access
 
-Meural Manager is meant to be self-hosted for your own Meural account, or for a household
-that shares one server. It is not built to be offered as a public service.
+The desktop and web apps keep separate local storage. Both retain the upstream per-account
+SQLite cache, configuration, and crop originals. The desktop uses OS secure storage for
+remembered sessions and the credential-encryption key. The web server stores protected
+sessions on disk and gives the browser an opaque HttpOnly cookie. Existing web users sign
+in again on their first visit after migration.
 
-- **Your Meural password is never stored.** Signing in gives the app a Meural session token,
-  which is kept encrypted in your browser (and, while a thumbnail download runs, in the server's
-  memory).
-- **Not everything is encrypted at rest.** In the `/data/cache` volume, each signed-in account
-  has a folder (named after its email) with a SQLite database, an image cache and the originals
-  kept for "Revert to original". The database holds playlist and image names, your settings and
-  the lists of Immich and Image Backup photos you uploaded. All of it is stored in readable form, so anyone with access to the server or the volume can read them. Only the
-  Claude, OpenAI, Immich and Image Backup keys are encrypted, with the keys in `/data/keys`. The Homepage
-  widget token is stored only as a hash.
-- **Protect the host.** Run it on a machine you control. Keep it on your home network, or put it
-  behind HTTPS and your own authentication if it's reachable from the internet. Anyone who can
-  open the page can try to sign in with a Meural account.
-
-## With Docker
-
-Using docker compose:
-
-```yaml
-services:
-  meuralmanager:
-    image: ghcr.io/geeforceone/meuralmanager:latest
-    container_name: meuralmanager
-    ports:
-      - 8080:8080
-    volumes:
-      - meuralmanager-keys:/data/keys
-      - meuralmanager-cache:/data/cache
-    restart: unless-stopped
-
-volumes:
-  meuralmanager-keys:
-  meuralmanager-cache:
-```
-
-or docker run:
-
-```bash
-docker run -d --name meuralmanager \
-  -p 8080:8080 \
-  -v meuralmanager-keys:/data/keys \
-  -v meuralmanager-cache:/data/cache \
-  --restart unless-stopped \
-  ghcr.io/geeforceone/meuralmanager:latest
-```
-
-## Build from source instead
-
-```
-git clone https://github.com/geeForceOne/MeuralManager.git
-cd MeuralManager
-docker build -f src/MeuralManager.Web/Dockerfile -t meuralmanager-web .
-docker run -d --name meuralmanager -p 8080:8080 meuralmanager-web
-```
+The web host defaults to localhost. To share it on a trusted LAN, configure Kestrel HTTPS,
+enable LAN access, and set an operator password. The server still requires Meural sign-in
+for account workflows. See [web configuration](docs/distribution.md#web-configuration) for
+the exact settings, data locations, and migration instructions.
 
 ## Development
 
+```sh
+dotnet build MeuralManager.slnx
+dotnet test MeuralManager.slnx
+dotnet run --project src/MeuralManager.Web --no-launch-profile
+scripts/publish-macos.sh arm64
+scripts/publish-web.sh
 ```
-dotnet build MeuralManager.slnx              # build everything
-dotnet run --project src/MeuralManager.Web   # run locally (prints the localhost URL to sign in at)
-```
 
-See `CLAUDE.md` for the architecture.
-
-## About this project
-
-This project was developed entirely by [Claude Code](https://claude.com/claude-code), Anthropic's
-AI coding agent. It is provided as-is, without warranty of any kind, express or implied. The
-author accepts no responsibility or liability for any loss, damage, or account issues arising
-from its use. Use at your own risk.
+The main solution builds the portable libraries, web host, and tests. The MAUI project
+builds separately with platform workloads. See [architecture, parity, dependencies, and
+validation](docs/migration.md) and [build and distribution](docs/distribution.md).
 
 ## License
 
