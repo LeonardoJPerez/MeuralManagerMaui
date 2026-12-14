@@ -240,7 +240,7 @@ else
                                                     </svg>
                                                 </span>
                                             }
-                                            @if (_aiSettings.HasKeyFor(AiProvider.Claude) || _aiSettings.HasKeyFor(AiProvider.ChatGpt))
+                                            @if (_aiSettings.HasKeyFor(AiProvider.Claude) || _aiSettings.HasKeyFor(AiProvider.ChatGpt) || _aiSettings.HasKeyFor(AiProvider.Ollama))
                                             {
                                                 <div class="item-tile-suggest-group" title="@(nameLooksGeneric ? "This name looks generic - suggest a name with AI" : "Suggest a name with AI")">
                                                     @if (_aiSettings.HasKeyFor(AiProvider.Claude))
@@ -270,6 +270,21 @@ else
                                                             else
                                                             {
                                                                 <span class="item-tile-suggest-label">G</span>
+                                                            }
+                                                        </button>
+                                                    }
+                                                    @if (_aiSettings.HasKeyFor(AiProvider.Ollama))
+                                                    {
+                                                        <button type="button" class="item-tile-suggest-btn" title="Suggest a name with Ollama"
+                                                                disabled="@(_suggestingItemId == id)"
+                                                                @onclick="() => SuggestNameAsync(item, AiProvider.Ollama)" @onclick:stopPropagation="true">
+                                                            @if (_suggestingItemId == id && _suggestingProvider == AiProvider.Ollama)
+                                                            {
+                                                                <span class="spinner spinner-inline"></span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="item-tile-suggest-label">O</span>
                                                             }
                                                         </button>
                                                     }
@@ -1377,7 +1392,7 @@ else
         var aiSettings = (await Session.LoadAiSettingsAsync()) with { Provider = provider };
         if (!aiSettings.HasKeyFor(provider))
         {
-            _toast.ShowError($"No API key configured for {provider} - add one in Settings.");
+            _toast.ShowError(AiSettings.MissingConfigurationMessage(provider));
             return;
         }
 
@@ -1430,7 +1445,7 @@ else
         var aiSettings = await Session.LoadAiSettingsAsync();
         if (!aiSettings.HasKeyFor(aiSettings.Provider))
         {
-            _toast.ShowError($"No API key configured for {aiSettings.Provider} - add one in Settings.");
+            _toast.ShowError(AiSettings.MissingConfigurationMessage(aiSettings.Provider));
             return;
         }
 

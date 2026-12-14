@@ -4,14 +4,15 @@ using System.Text.Json.Serialization;
 using Anthropic;
 using Anthropic.Core;
 using Anthropic.Models.Messages;
+using MeuralManager.Core.Hosting;
 using MeuralManager.Core.Models;
 
 namespace MeuralManager.Core.Services;
 
 public sealed class AiNamingException(string message) : Exception(message);
 
-// Suggests a new name for an image by sending it to a vision-capable model (Claude or ChatGPT,
-// per the caller's AiSettings) and asking for a short title. Never renames anything itself - the
+// Suggests a new name for an image by sending it to a vision-capable model (Claude, ChatGPT or
+// Ollama, per the caller's AiSettings) and asking for a short title. Never renames anything itself - the
 // caller always shows the suggestion to the user for review before committing it via
 // MeuralApiClient.RenameItemAsync, the same way a manual rename works.
 public static class ImageNamingService
@@ -20,7 +21,7 @@ public static class ImageNamingService
         AiSettings settings, string imageUrl, string? playlistName, IProgress<string>? progress, CancellationToken ct)
     {
         if (!settings.HasKeyFor(settings.Provider))
-            throw new AiNamingException($"No API key configured for {settings.Provider} - add one in Settings.");
+            throw new AiNamingException(AiSettings.MissingConfigurationMessage(settings.Provider));
 
         progress?.Report("Downloading image...");
         var (bytes, mediaType) = await DownloadImageAsync(imageUrl, ct);
@@ -33,7 +34,7 @@ public static class ImageNamingService
         AiSettings settings, byte[] bytes, string mediaType, string? playlistName, IProgress<string>? progress, CancellationToken ct)
     {
         if (!settings.HasKeyFor(settings.Provider))
-            throw new AiNamingException($"No API key configured for {settings.Provider} - add one in Settings.");
+            throw new AiNamingException(AiSettings.MissingConfigurationMessage(settings.Provider));
 
         var base64 = Convert.ToBase64String(bytes);
         var prompt = BuildPrompt(settings.RenameStyle, playlistName);
@@ -45,6 +46,8 @@ public static class ImageNamingService
                 settings.ClaudeApiKey!, settings.ClaudeWorkspaceId, settings.EffectiveClaudeModel, base64, mediaType, prompt, ct),
             AiProvider.ChatGpt => await SuggestViaChatGptAsync(
                 settings.OpenAiApiKey!, settings.EffectiveOpenAiModel, base64, mediaType, prompt, ct),
+            AiProvider.Ollama => await SuggestViaOllamaAsync(
+                settings.EffectiveOllamaUrl, settings.EffectiveOllamaModel, base64, prompt, ct),
             _ => throw new AiNamingException($"Unknown AI provider: {settings.Provider}"),
         };
 
@@ -167,6 +170,54 @@ public static class ImageNamingService
     private sealed record OpenAiChatResponse([property: JsonPropertyName("choices")] List<OpenAiChoice>? Choices);
     private sealed record OpenAiChoice([property: JsonPropertyName("message")] OpenAiMessage? Message);
     private sealed record OpenAiMessage([property: JsonPropertyName("content")] string? Content);
+
+    private sealed record OllamaChatRequest(
+        [property: JsonPropertyName("model")] string Model,
+        [property: JsonPropertyName("stream")] bool Stream,
+        [property: JsonPropertyName("messages")] List<OllamaChatMessage> Messages);
+    private sealed record OllamaChatMessage(
+        [property: JsonPropertyName("role")] string Role,
+        [property: JsonPropertyName("content")] string Content,
+        [property: JsonPropertyName("images")] string[] Images);
+    private sealed record OllamaChatResponse([property: JsonPropertyName("message")] OllamaChatMessageResponse? Message);
+    private sealed record OllamaChatMessageResponse([property: JsonPropertyName("content")] string? Content);
+
+    private static async Task<string> SuggestViaOllamaAsync(
+        string serverUrl, string model, string base64Image, string prompt, CancellationToken ct)
+    {
+        if (!Uri.TryCreate(serverUrl, UriKind.Absolute, out var baseUri) ||
+            baseUri.Scheme is not ("http" or "https") || baseUri.UserInfo.Length != 0 ||
+            baseUri.Query.Length != 0 || baseUri.Fragment.Length != 0)
+            throw new AiNamingException("Enter a valid Ollama server URL without credentials, query, or fragment.");
+        if (string.IsNullOrWhiteSpace(model))
+            throw new AiNamingException("Enter an Ollama vision model in Settings.");
+
+        using var http = new HttpClient(NetworkTargets.LocalServiceHandler()) { Timeout = TimeSpan.FromMinutes(3) };
+        var request = new OllamaChatRequest(model, Stream: false,
+            [new OllamaChatMessage("user", prompt, [base64Image])]);
+        using var content = new StringContent(JsonSerializer.Serialize(request), Encoding.UTF8, "application/json");
+        HttpResponseMessage response;
+        try
+        {
+            var endpoint = new Uri(baseUri.AbsoluteUri.TrimEnd('/') + "/api/chat");
+            response = await http.PostAsync(endpoint, content, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new AiNamingException($"Ollama request failed: {ex.Message}");
+        }
+
+        using (response)
+        {
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (!response.IsSuccessStatusCode)
+                throw new AiNamingException($"Ollama request failed ({(int)response.StatusCode}): {body}");
+            var parsed = JsonSerializer.Deserialize<OllamaChatResponse>(body);
+            if (string.IsNullOrWhiteSpace(parsed?.Message?.Content))
+                throw new AiNamingException("Ollama didn't return a name.");
+            return parsed.Message.Content;
+        }
+    }
 
     private static async Task<string> SuggestViaChatGptAsync(
         string apiKey, string model, string base64Image, string mediaType, string prompt, CancellationToken ct)

@@ -481,6 +481,8 @@ public sealed class MeuralSessionState(
         var claudeModel = await _cacheStore.GetSettingAsync("AiClaudeModel", CancellationToken.None);
         var openAiKeyEnc = await _cacheStore.GetSettingAsync("AiOpenAiApiKey", CancellationToken.None);
         var openAiModel = await _cacheStore.GetSettingAsync("AiOpenAiModel", CancellationToken.None);
+        var ollamaUrl = await _cacheStore.GetSettingAsync("AiOllamaUrl", CancellationToken.None);
+        var ollamaModel = await _cacheStore.GetSettingAsync("AiOllamaModel", CancellationToken.None);
 
         return new AiSettings
         {
@@ -491,6 +493,8 @@ public sealed class MeuralSessionState(
             ClaudeModel = claudeModel,
             OpenAiApiKey = await TryUnprotectAsync(openAiKeyEnc),
             OpenAiModel = openAiModel,
+            OllamaUrl = ollamaUrl,
+            OllamaModel = ollamaModel,
         };
     }
 
@@ -510,6 +514,8 @@ public sealed class MeuralSessionState(
         if (!string.IsNullOrWhiteSpace(settings.OpenAiApiKey))
             await _cacheStore.SetSettingAsync("AiOpenAiApiKey", await ProtectAsync(settings.OpenAiApiKey), CancellationToken.None);
         await _cacheStore.SetSettingAsync("AiOpenAiModel", settings.OpenAiModel, CancellationToken.None);
+        await _cacheStore.SetSettingAsync("AiOllamaUrl", settings.OllamaUrl, CancellationToken.None);
+        await _cacheStore.SetSettingAsync("AiOllamaModel", settings.OllamaModel, CancellationToken.None);
     }
 
     public async Task ClearAiKeysAsync()

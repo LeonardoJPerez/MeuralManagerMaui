@@ -296,6 +296,7 @@
         <select class="text-input" @bind="_provider">
             <option value="@AiProvider.Claude">Claude</option>
             <option value="@AiProvider.ChatGpt">ChatGPT</option>
+            <option value="@AiProvider.Ollama">Ollama (local server)</option>
         </select>
     </label>
 
@@ -316,7 +317,7 @@
             <input class="text-input" autocomplete="off" @bind="_claudeModel" @bind:event="oninput" placeholder="@AiSettings.DefaultClaudeModel" />
         </label>
     }
-    else
+    else if (_provider == AiProvider.ChatGpt)
     {
         <label class="field">
             <span>OpenAI API key</span>
@@ -327,6 +328,23 @@
             <span>OpenAI model</span>
             <input class="text-input" autocomplete="off" @bind="_openAiModel" @bind:event="oninput" placeholder="@AiSettings.DefaultOpenAiModel" />
         </label>
+    }
+    else
+    {
+        <label class="field">
+            <span>Ollama server URL</span>
+            <input class="text-input" type="url" autocomplete="url" @bind="_ollamaUrl" @bind:event="oninput" placeholder="@AiSettings.DefaultOllamaUrl" />
+        </label>
+
+        <label class="field">
+            <span>Vision model</span>
+            <input class="text-input" autocomplete="off" @bind="_ollamaModel" @bind:event="oninput" placeholder="@AiSettings.DefaultOllamaModel" />
+        </label>
+        <p class="muted setting-description">
+            Use a vision-capable model installed on your Ollama server (for example, pull <code>llava</code> first).
+            In the web app, Ollama must be reachable from the server and resolve to localhost or a private network address.
+            The selected model receives the image for naming; no cloud API key is needed.
+        </p>
     }
 
     <label class="field">
@@ -370,6 +388,8 @@
     private string _claudeModel = "";
     private string _openAiApiKey = "";
     private string _openAiModel = "";
+    private string _ollamaUrl = AiSettings.DefaultOllamaUrl;
+    private string _ollamaModel = AiSettings.DefaultOllamaModel;
     private bool _savingAi;
     private bool _aiSaved;
     private bool _hasClaudeKey, _hasOpenAiKey;
@@ -472,6 +492,8 @@
         _claudeModel = aiSettings.ClaudeModel ?? "";
         _hasOpenAiKey = !string.IsNullOrEmpty(aiSettings.OpenAiApiKey);
         _openAiModel = aiSettings.OpenAiModel ?? "";
+        _ollamaUrl = aiSettings.OllamaUrl ?? AiSettings.DefaultOllamaUrl;
+        _ollamaModel = aiSettings.OllamaModel ?? AiSettings.DefaultOllamaModel;
 
         StateHasChanged();
     }
@@ -588,6 +610,8 @@
                 ClaudeModel = string.IsNullOrWhiteSpace(_claudeModel) ? null : _claudeModel.Trim(),
                 OpenAiApiKey = string.IsNullOrWhiteSpace(_openAiApiKey) ? null : _openAiApiKey.Trim(),
                 OpenAiModel = string.IsNullOrWhiteSpace(_openAiModel) ? null : _openAiModel.Trim(),
+                OllamaUrl = string.IsNullOrWhiteSpace(_ollamaUrl) ? null : _ollamaUrl.Trim().TrimEnd('/'),
+                OllamaModel = string.IsNullOrWhiteSpace(_ollamaModel) ? null : _ollamaModel.Trim(),
             });
             await RefreshUnreadableAsync();
             _hasClaudeKey |= !string.IsNullOrWhiteSpace(_claudeApiKey);

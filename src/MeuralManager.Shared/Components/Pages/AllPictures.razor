@@ -95,6 +95,21 @@ else
                                                 }
                                             </button>
                                         }
+                                        @if (_aiSettings.HasKeyFor(AiProvider.Ollama))
+                                        {
+                                            <button type="button" class="btn btn-secondary btn-sm" title="Suggest a name with Ollama"
+                                                    disabled="@(_suggestingItemId == item.Id)"
+                                                    @onclick="() => SuggestNameAsync(item, AiProvider.Ollama)">
+                                                @if (_suggestingItemId == item.Id && _suggestingProvider == AiProvider.Ollama)
+                                                {
+                                                    <span class="spinner spinner-inline"></span>
+                                                }
+                                                else
+                                                {
+                                                    <span>Ollama</span>
+                                                }
+                                            </button>
+                                        }
                                         <button type="button" class="btn btn-danger btn-sm" @onclick="() => DeleteItemAsync(item)" disabled="@_busy">
                                             Delete
                                         </button>
@@ -182,7 +197,7 @@ else
         var aiSettings = _aiSettings with { Provider = provider };
         if (!aiSettings.HasKeyFor(provider))
         {
-            _toast.ShowError($"No API key configured for {provider} - add one in Settings.");
+            _toast.ShowError(AiSettings.MissingConfigurationMessage(provider));
             return;
         }
 

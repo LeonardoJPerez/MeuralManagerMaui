@@ -44,7 +44,11 @@ public sealed record AiSettings
     {
         AiProvider.Claude => !string.IsNullOrWhiteSpace(ClaudeApiKey),
         AiProvider.ChatGpt => !string.IsNullOrWhiteSpace(OpenAiApiKey),
-        AiProvider.Ollama => !string.IsNullOrWhiteSpace(OllamaModel) && Uri.TryCreate(EffectiveOllamaUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https",
+        AiProvider.Ollama => !string.IsNullOrWhiteSpace(OllamaUrl) && !string.IsNullOrWhiteSpace(OllamaModel) && Uri.TryCreate(EffectiveOllamaUrl, UriKind.Absolute, out var uri) && (uri.Scheme is "http" or "https") && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0,
         _ => false,
     };
+
+    public static string MissingConfigurationMessage(AiProvider provider) => provider == AiProvider.Ollama
+        ? "Configure an Ollama server URL and vision model in Settings."
+        : $"No API key configured for {provider} - add one in Settings.";
 }

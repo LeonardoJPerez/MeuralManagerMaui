@@ -73,6 +73,20 @@
                                 }
                             </button>
                         }
+                        @if (Basket.HasKey(AiProvider.Ollama))
+                        {
+                            <button type="button" class="basket-btn" title="Suggest a name with Ollama" disabled="@(Basket.Busy || Basket.SuggestingId == entry.Id)"
+                                    @onclick="() => Basket.SuggestNameAsync(entry, AiProvider.Ollama)">
+                                @if (Basket.SuggestingId == entry.Id && Basket.SuggestingProvider == AiProvider.Ollama)
+                                {
+                                    <span class="spinner spinner-inline"></span>
+                                }
+                                else
+                                {
+                                    <span>O</span>
+                                }
+                            </button>
+                        }
                         <button type="button" class="basket-btn" title="Remove from basket" aria-label="Remove from basket"
                                 disabled="@Basket.Busy" @onclick="() => Basket.Remove(entry.Id)">✕</button>
                     </div>

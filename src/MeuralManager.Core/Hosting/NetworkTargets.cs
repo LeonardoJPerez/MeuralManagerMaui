@@ -72,6 +72,51 @@ public static class NetworkTargets
         }
     };
 
+    // User-configured local model endpoints must not become a way for a web host to call
+    // cloud metadata or other public services. Resolve and pin the connection to loopback or
+    // a private LAN address, disable proxies and redirects, and allow normal Ollama localhost use.
+    public static SocketsHttpHandler LocalServiceHandler() => new()
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false,
+        ConnectCallback = async (context, ct) =>
+        {
+            var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, ct);
+            foreach (var address in addresses)
+            {
+                if (!IsLocalServiceAddress(address))
+                    continue;
+                var socket = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+                try
+                {
+                    await socket.ConnectAsync(address, context.DnsEndPoint.Port, ct);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch (SocketException)
+                {
+                    socket.Dispose();
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            }
+
+            throw new HttpRequestException("The Ollama server must resolve to localhost or a private network address.");
+        }
+    };
+
+    private static bool IsLocalServiceAddress(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+            address = address.MapToIPv4();
+        if (IPAddress.IsLoopback(address) || IsPrivateV4(address) || address.IsIPv6LinkLocal)
+            return true;
+        var bytes = address.GetAddressBytes();
+        return address.AddressFamily == AddressFamily.InterNetworkV6 && (bytes[0] & 0xfe) == 0xfc;
+    }
+
     public static Uri PhotoSourceUri(string normalizedUrl)
     {
         if (!Uri.TryCreate(normalizedUrl, UriKind.Absolute, out var uri) ||

@@ -318,7 +318,7 @@ public sealed class UploadBasket : IDisposable
         var aiSettings = (await _session.LoadAiSettingsAsync()) with { Provider = provider };
         if (!aiSettings.HasKeyFor(provider))
         {
-            _showError($"No API key configured for {provider} - add one in Settings.");
+            _showError(AiSettings.MissingConfigurationMessage(provider));
             return;
         }
 
@@ -355,7 +355,7 @@ public sealed class UploadBasket : IDisposable
         var aiSettings = await _session.LoadAiSettingsAsync();
         if (!aiSettings.HasKeyFor(aiSettings.Provider))
         {
-            _showError($"No API key configured for {aiSettings.Provider} - add one in Settings.");
+            _showError(AiSettings.MissingConfigurationMessage(aiSettings.Provider));
             return;
         }
 

@@ -1,5 +1,12 @@
 # Release notes
 
+## Unreleased
+
+### New
+
+- AI image naming can use Ollama with a configurable server URL and vision model. Ollama runs locally or on a private network and does not need a cloud API key.
+- The macOS and Windows desktop apps have a dedicated Meural M app icon in the app's bronze and plum colors.
+
 ## 1.17.0 - 2026-11-23
 
 ### New

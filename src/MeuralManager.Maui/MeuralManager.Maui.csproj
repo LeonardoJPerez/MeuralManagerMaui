@@ -40,6 +40,6 @@
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
     <MauiAsset Include="../../LICENSE" LogicalName="LICENSE" />
-    <MauiIcon Include="../MeuralManager.Shared/wwwroot/favicon.svg" Color="#242341" />
+    <MauiIcon Include="Resources/AppIcon/appicon.svg" Color="#17151b" />
   </ItemGroup>
 </Project>
