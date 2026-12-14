@@ -1,6 +1,6 @@
 # Build, install, and run
 
-The .NET 10 SDK version is pinned in [global.json](../global.json). Run the commands from the repository root. GitHub Actions builds the portable solution, runs tests, and saves desktop and web packages as workflow artifacts. The standalone workflow has read-only repository permissions.
+The .NET 10 SDK version is pinned in [global.json](../global.json). Run the commands from the repository root. The single GitHub Actions workflow builds the shared web solution, runs tests, and publishes desktop and web packages as downloadable workflow artifacts. After a successful run, open the run's **Summary** page and download its artifacts. Artifacts are retained for 14 days; they are not GitHub Releases and are not deployed to an app store or server. The workflow uses read-only repository permissions and needs no repository secrets.
 
 ## macOS desktop
 

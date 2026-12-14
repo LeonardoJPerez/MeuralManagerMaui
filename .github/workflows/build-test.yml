@@ -1,4 +1,5 @@
-name: Standalone builds
+name: Build, test, and publish artifacts
+
 on:
   push:
   pull_request:
@@ -7,16 +8,25 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - run: dotnet build MeuralManager.slnx -c Release
-      - run: dotnet test MeuralManager.slnx -c Release --no-build
+
+      - name: Build web app and shared libraries
+        run: dotnet build src/MeuralManager.Web/MeuralManager.Web.csproj -c Release
+
+      - name: Run automated tests
+        run: dotnet test tests/MeuralManager.Tests/MeuralManager.Tests.csproj -c Release
 
   web:
     needs: test
@@ -27,49 +37,74 @@ jobs:
         rid: [osx-arm64, osx-x64, linux-arm64, linux-x64, win-x64]
     steps:
       - uses: actions/checkout@v6
+
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - run: scripts/publish-web.sh ${{ matrix.rid }}
+
+      - name: Publish self-contained web app
+        run: scripts/publish-web.sh ${{ matrix.rid }}
+
       - name: Smoke test the self-contained Linux executable
         if: matrix.rid == 'linux-x64'
         run: scripts/smoke-web.sh publish/web-linux-x64
+
       - name: Package executable permissions
         run: tar -czf publish/web-${{ matrix.rid }}.tar.gz -C publish web-${{ matrix.rid }}
+
       - uses: actions/upload-artifact@v6
         with:
           name: web-${{ matrix.rid }}
           path: publish/web-${{ matrix.rid }}.tar.gz
+          if-no-files-found: error
+          retention-days: 14
 
-  macos:
+  macos-arm64:
     needs: test
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
+
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - run: xcodebuild -version
-      - run: dotnet workload install maui-maccatalyst
-      - run: scripts/publish-macos.sh arm64
+
+      - name: Install Mac Catalyst workload
+        run: dotnet workload install maui-maccatalyst
+
+      - name: Publish Apple Silicon app
+        run: scripts/publish-macos.sh arm64
+
+      - name: Verify app signature
+        run: codesign --verify --deep --strict publish/macos-arm64/MeuralManager.app
+
       - uses: actions/upload-artifact@v6
         with:
-          name: macos-arm64
-          path: |
-            publish/macos-arm64/MeuralManager-macos-arm64.zip
-            LICENSE
+          name: meuralmanager-macos-arm64
+          path: publish/macos-arm64/MeuralManager-macos-arm64.zip
+          if-no-files-found: error
+          retention-days: 14
 
-  windows:
+  windows-x64:
     needs: test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
+
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - run: dotnet workload install maui-windows
-      - run: ./scripts/publish-windows.ps1 x64
+
+      - name: Install MAUI Windows workload
+        run: dotnet workload install maui-windows
+
+      - name: Publish desktop app
+        run: ./scripts/publish-windows.ps1 x64
+
       - uses: actions/upload-artifact@v6
         with:
           name: windows-x64
           path: publish/windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14
