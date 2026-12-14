@@ -4,6 +4,7 @@ public enum AiProvider
 {
     Claude,
     ChatGpt,
+    Ollama,
 }
 
 public enum RenameStyle
@@ -18,6 +19,8 @@ public sealed record AiSettings
     // needs a flagship model - the user picks these explicitly if they want something else.
     public const string DefaultClaudeModel = "claude-haiku-5-5";
     public const string DefaultOpenAiModel = "gpt-6-luna";
+    public const string DefaultOllamaUrl = "http://127.0.0.1:11434";
+    public const string DefaultOllamaModel = "llava";
 
     public AiProvider Provider { get; init; } = AiProvider.Claude;
     public RenameStyle RenameStyle { get; init; } = RenameStyle.Professional;
@@ -29,14 +32,19 @@ public sealed record AiSettings
     public string? ClaudeModel { get; init; }
     public string? OpenAiApiKey { get; init; }
     public string? OpenAiModel { get; init; }
+    public string? OllamaUrl { get; init; }
+    public string? OllamaModel { get; init; }
 
     public string EffectiveClaudeModel => string.IsNullOrWhiteSpace(ClaudeModel) ? DefaultClaudeModel : ClaudeModel;
     public string EffectiveOpenAiModel => string.IsNullOrWhiteSpace(OpenAiModel) ? DefaultOpenAiModel : OpenAiModel;
+    public string EffectiveOllamaUrl => string.IsNullOrWhiteSpace(OllamaUrl) ? DefaultOllamaUrl : OllamaUrl.TrimEnd('/');
+    public string EffectiveOllamaModel => string.IsNullOrWhiteSpace(OllamaModel) ? DefaultOllamaModel : OllamaModel;
 
     public bool HasKeyFor(AiProvider provider) => provider switch
     {
         AiProvider.Claude => !string.IsNullOrWhiteSpace(ClaudeApiKey),
         AiProvider.ChatGpt => !string.IsNullOrWhiteSpace(OpenAiApiKey),
+        AiProvider.Ollama => !string.IsNullOrWhiteSpace(OllamaModel) && Uri.TryCreate(EffectiveOllamaUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https",
         _ => false,
     };
 }
