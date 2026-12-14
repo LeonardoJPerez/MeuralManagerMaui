@@ -1,6 +1,6 @@
 # Build, install, and run
 
-The .NET 10 SDK version is pinned in [global.json](../global.json). Run the commands from the repository root. The single GitHub Actions workflow builds the shared web solution, runs tests, and publishes desktop and web packages as downloadable workflow artifacts. After a successful run, open the run's **Summary** page and download its artifacts. Artifacts are retained for 14 days; they are not GitHub Releases and are not deployed to an app store or server. The workflow uses read-only repository permissions and needs no repository secrets.
+The .NET 10 SDK version is pinned in [global.json](../global.json). Run the build and publishing scripts from the repository root on a machine with the required SDK and platform tools. The macOS release script below builds, signs, notarizes, and can upload a GitHub Release from your local Mac.
 
 ## macOS desktop
 
@@ -18,7 +18,37 @@ dotnet publish src/MeuralManager.Maui -c Release -f net10.0-maccatalyst -p:Publi
 open src/MeuralManager.Maui/bin/Release/net10.0-maccatalyst/maccatalyst-arm64/MeuralManager.app
 ```
 
-Local builds use Xcode ad hoc signing and require no paid Apple account. Distributing to other users through Gatekeeper calls for a Developer ID Application certificate, a hardened runtime, suitable provisioning/entitlements, and notarization. Test macOS Keychain access and Local Network access with the actual distribution signature. Submit a signed archive with `xcrun notarytool` and staple the ticket to the signed bundle before packaging it. A DMG is an optional wrapper for the signed and stapled app. See [Microsoft's Mac Catalyst signing and distribution steps](https://learn.microsoft.com/dotnet/maui/mac-catalyst/deployment/publish-outside-app-store?view=net-maui-10.0).
+Local builds use Xcode ad hoc signing and require no paid Apple account. Public GitHub distribution uses a separate Developer ID setup. Apple's and Microsoft's Mac Catalyst guidance requires a Developer ID Application certificate and a Developer ID provisioning profile for this app; notarization is required for distribution outside the App Store. The old CrankyGarage profile was an App Store profile and used a different bundle ID, so it cannot be used as-is. If the CrankySoftware team owns or authorizes MeuralManager, you can create the new assets under that team. Otherwise, use the Apple Developer team that owns this app. See [Microsoft's Mac Catalyst distribution steps](https://learn.microsoft.com/dotnet/maui/mac-catalyst/deployment/publish-outside-app-store?view=net-maui-10.0).
+
+### Signed GitHub Release from a local Mac
+
+1. In the appropriate Apple Developer team, register the explicit App ID `com.leonardojperez.meuralmanager`. Create a **Developer ID Application** certificate and a **Developer ID** provisioning profile for Mac Catalyst using that App ID and certificate. The profile must permit the app's `Platforms/MacCatalyst/Entitlements.plist` entitlements. Install the certificate with its private key in your Mac's Keychain and install the profile in Xcode. A Developer ID Installer certificate is not needed because this release is a ZIP containing the `.app`, not a `.pkg` installer.
+2. Create an App Store Connect API key that `notarytool` can use. Keep its `.p8` file outside the repository. On your Mac, set the following environment variables in the shell where you will run the release script:
+
+   ```sh
+   export MACOS_DEVELOPER_ID_APPLICATION_IDENTITY='Developer ID Application: Your Name (TEAMID)'
+   export MACOS_DEVELOPER_ID_PROFILE_UUID='PROFILE-UUID-FROM-APPLE'
+   export APPSTORE_API_KEY_ID='API-KEY-ID'
+   export APPSTORE_ISSUER_ID='ISSUER-UUID'
+   export APPSTORE_API_PRIVATE_KEY_PATH='/secure/path/AuthKey_API-KEY-ID.p8'
+   ```
+
+3. Commit the version you want to release, then create and push its tag. For example:
+
+   ```sh
+   git tag -a v1.18.0 -m 'MeuralManager 1.18.0'
+   git push origin v1.18.0
+   ```
+
+4. From that tagged checkout, build, sign, notarize, staple, and create the GitHub Release:
+
+   ```sh
+   bash scripts/release-macos.sh 1.18.0 11800 --publish
+   ```
+
+   The second argument is the numeric macOS build number; choose a new, increasing value for each release. The script checks the installed certificate and profile, notarizes the signed app with `notarytool`, validates the stapled ticket, then uploads the ZIP to the existing GitHub tag using `gh`. Install and authenticate the GitHub CLI first. Without `--publish`, the script builds the signed ZIP locally and leaves GitHub unchanged.
+
+The release build and upload run on your Mac without a GitHub-hosted or self-hosted runner. Never put certificates, private keys, or passwords in the repository. The current development machine has no valid code-signing identities installed, so a signed release cannot be generated until the Developer ID certificate and profile are installed.
 
 ### Debug on macOS
 
@@ -32,13 +62,13 @@ dotnet run --project src/MeuralManager.Maui -c Debug -f net10.0-maccatalyst -r m
 
 ## Windows desktop
 
-On a Windows development host with the matching Windows SDK, run `dotnet workload install maui-windows` and then `pwsh ./scripts/publish-windows.ps1 x64`. Extract `publish/windows-x64.zip` and run `MeuralManager.exe` from the extracted directory. The unpackaged build includes .NET and Windows App SDK files. Windows must have an appropriate Microsoft Edge WebView2 Runtime installed. The script accepts `arm64` for a Windows ARM64 build. MSIX is optional and requires packaging identity and a certificate trusted by the installation target. This repository ships the unpackaged workflow. See [Microsoft's unpackaged deployment steps](https://learn.microsoft.com/dotnet/maui/windows/deployment/publish-unpackaged-cli?view=net-maui-10.0).
+On a Windows development host with the matching Windows SDK, run `dotnet workload install maui-windows` and then `pwsh ./scripts/publish-windows.ps1 x64`. Extract `publish/windows-x64.zip` and run `MeuralManager.exe` from the extracted directory. The unpackaged build includes .NET and Windows App SDK files. Windows must have an appropriate Microsoft Edge WebView2 Runtime installed. The script accepts `arm64` for a Windows ARM64 build. MSIX is optional and requires packaging identity and a certificate trusted by the installation target. See [Microsoft's unpackaged deployment steps](https://learn.microsoft.com/dotnet/maui/windows/deployment/publish-unpackaged-cli?view=net-maui-10.0).
 
 The app currently targets desktop Mac Catalyst and WinUI. iOS and Android could reuse the shared Razor UI, but their local-network permissions, key storage, file exports, and UI need platform work and device validation.
 
 ## Self-contained web app
 
-Run `scripts/publish-web.sh` from Bash on a development machine to produce the five supported runtime folders under `publish/`. To target one platform, pass a runtime identifier, for example `scripts/publish-web.sh linux-arm64`. Preserve the entire publish directory, including `wwwroot` and the bundled SQLite native library. Artifact archives from Actions preserve Unix executable permissions. A published directory can be run without installing .NET.
+Run `scripts/publish-web.sh` from Bash on a development machine to produce the five supported runtime folders under `publish/`. To target one platform, pass a runtime identifier, for example `scripts/publish-web.sh linux-arm64`. Preserve the entire publish directory, including `wwwroot` and the bundled SQLite native library. When archiving on Unix, use `tar -czf` to preserve executable permissions. A published directory can be run without installing .NET.
 
 ```sh
 cd publish/web-osx-arm64
