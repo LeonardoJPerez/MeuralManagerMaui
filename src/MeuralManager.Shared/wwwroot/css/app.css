@@ -719,6 +719,19 @@ a { color: var(--accent-strong); }
     color: var(--text-muted);
 }
 
+.field-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin: 0 0 14px;
+    color: var(--text-muted);
+    font-size: 0.84rem;
+}
+
+.field-checkbox input {
+    accent-color: var(--accent);
+}
+
 .field input,
 .text-input {
     font-family: inherit;

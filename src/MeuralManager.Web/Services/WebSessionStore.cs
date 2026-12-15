@@ -68,6 +68,15 @@ internal sealed class WebSessionStore(AuthenticationStateProvider authentication
     }
 }
 
+internal sealed class UnavailableSavedLoginStore : ISavedLoginStore
+{
+    public bool IsAvailable => false;
+    public string StoreName => "";
+    public Task<SavedLogin?> LoadAsync() => Task.FromResult<SavedLogin?>(null);
+    public Task SaveAsync(SavedLogin login) => Task.CompletedTask;
+    public Task ClearAsync() => Task.CompletedTask;
+}
+
 internal sealed class WebSecretProtector(IDataProtectionProvider provider) : ISecretProtector
 {
     private readonly IDataProtector _protector = provider.CreateProtector("MeuralManager.Web.AiSettings");

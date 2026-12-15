@@ -36,7 +36,7 @@ Canvas controls contact the frame over your local network. Link frames to your M
 
 ## Local data
 
-Desktop and web installations keep separate caches and settings on the machine running each app. Desktop credentials use the operating system's secure storage. Web sessions are held by the server and represented in the browser by a protected session cookie.
+Desktop and web installations keep separate caches and settings on the machine running each app. On macOS, select **Remember email and password in macOS Keychain** on the sign-in screen to save the Meural login securely and refill it next time. Sign in with the option unchecked to remove a previously saved login. The signed-in session token is also stored securely. Windows uses operating system secure storage. The web app does not save the Meural password; its sessions are held by the server and represented in the browser by a protected session cookie.
 
 ## License and trademarks
 

@@ -17,6 +17,7 @@ public static class MauiProgram
         var root = Path.Combine(FileSystem.AppDataDirectory, "MeuralManager");
         builder.Services.AddMeuralServices(new AppPaths(root, Path.Combine(root, "cache")));
         builder.Services.AddScoped<IAccountSessionStore, DesktopSessionStore>();
+        builder.Services.AddScoped<ISavedLoginStore, DesktopSavedLoginStore>();
         builder.Services.AddSingleton<ISecretProtector, DesktopSecretProtector>();
         builder.Services.AddScoped<IHostFeatures, DesktopHostFeatures>();
         builder.Services.AddSingleton(new PhotoLibraryPolicy());

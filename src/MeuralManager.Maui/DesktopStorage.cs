@@ -32,6 +32,36 @@ internal sealed class DesktopSessionStore : IAccountSessionStore
     }
 }
 
+internal sealed class DesktopSavedLoginStore : ISavedLoginStore
+{
+    private const string Key = "meural.account.saved-login";
+
+    public bool IsAvailable => true;
+
+    public string StoreName => OperatingSystem.IsMacCatalyst() ? "macOS Keychain" : "Windows secure storage";
+
+    public async Task<SavedLogin?> LoadAsync()
+    {
+        try
+        {
+            var json = await SecureStorage.Default.GetAsync(Key);
+            return json is null ? null : JsonSerializer.Deserialize<SavedLogin>(json);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    public Task SaveAsync(SavedLogin login) => SecureStorage.Default.SetAsync(Key, JsonSerializer.Serialize(login));
+
+    public Task ClearAsync()
+    {
+        SecureStorage.Default.Remove(Key);
+        return Task.CompletedTask;
+    }
+}
+
 internal sealed class DesktopSecretProtector : ISecretProtector
 {
     private readonly SemaphoreSlim _lock = new(1, 1);

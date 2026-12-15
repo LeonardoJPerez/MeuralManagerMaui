@@ -44,6 +44,7 @@ builder.Services.AddScoped<MediaBridge>();
 builder.Services.AddScoped<IHostFeatures, WebHostFeatures>();
 builder.Services.AddSingleton<WebSessionFiles>();
 builder.Services.AddScoped<IAccountSessionStore, WebSessionStore>();
+builder.Services.AddScoped<ISavedLoginStore, UnavailableSavedLoginStore>();
 builder.Services.AddSingleton<ISecretProtector, WebSecretProtector>();
 builder.Services.AddHostedService<BackupCleanupService>();
 

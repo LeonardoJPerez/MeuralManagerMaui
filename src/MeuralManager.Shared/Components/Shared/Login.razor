@@ -1,5 +1,6 @@
 @inject MeuralSessionState Session
 @inject IAccountSessionStore SessionStore
+@inject ISavedLoginStore SavedLoginStore
 
 <div class="auth-shell">
     <div class="auth-card">
@@ -45,6 +46,14 @@
                     <InputText @bind-Value="_loginModel.Password" type="password" disabled="@_busy" placeholder="••••••••" />
                 </label>
 
+                @if (SavedLoginStore.IsAvailable)
+                {
+                    <label class="field-checkbox">
+                        <InputCheckbox @bind-Value="_rememberLogin" disabled="@_busy" />
+                        <span>Remember email and password in @SavedLoginStore.StoreName</span>
+                    </label>
+                }
+
                 @if (_error is not null)
                 {
                     <p class="auth-error">@_error</p>
@@ -65,12 +74,24 @@
 
     private Stage _stage = Stage.Login;
     private bool _busy;
+    private bool _rememberLogin;
     private string? _error;
     private string? _challengeDestination;
     private MeuralApiClient? _pendingClient;
 
     private readonly LoginModel _loginModel = new();
     private readonly ChallengeModel _challengeModel = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var saved = await SavedLoginStore.LoadAsync();
+        if (saved is not null)
+        {
+            _loginModel.Email = saved.Email;
+            _loginModel.Password = saved.Password;
+            _rememberLogin = true;
+        }
+    }
 
     private sealed class LoginModel
     {
@@ -168,6 +189,21 @@
 
     private async Task CompleteSignInAsync(MeuralApiClient client, string email)
     {
+        if (SavedLoginStore.IsAvailable)
+        {
+            try
+            {
+                if (_rememberLogin)
+                    await SavedLoginStore.SaveAsync(new SavedLogin(email, _loginModel.Password));
+                else
+                    await SavedLoginStore.ClearAsync();
+            }
+            catch (Exception)
+            {
+                _error = $"Signed in, but credentials could not be saved to {SavedLoginStore.StoreName}. Check secure-storage access in macOS settings.";
+            }
+        }
+
         if (client.RefreshToken is not null)
         {
             try

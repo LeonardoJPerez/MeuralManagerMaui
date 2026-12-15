@@ -11,6 +11,17 @@ public interface IAccountSessionStore
     Task ClearAsync();
 }
 
+public sealed record SavedLogin(string Email, string Password);
+
+public interface ISavedLoginStore
+{
+    bool IsAvailable { get; }
+    string StoreName { get; }
+    Task<SavedLogin?> LoadAsync();
+    Task SaveAsync(SavedLogin login);
+    Task ClearAsync();
+}
+
 public interface ISecretProtector
 {
     Task<string> ProtectAsync(string value);
