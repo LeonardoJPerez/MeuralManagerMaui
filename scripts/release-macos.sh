@@ -114,7 +114,12 @@ fi
 xcrun stapler staple "$app"
 xcrun stapler validate "$app"
 spctl --assess --type execute --verbose=4 "$app"
-ditto -c -k --keepParent "$app" "$zip"
+package="$temporary/MeuralManager"
+mkdir -p "$package"
+ditto "$app" "$package/MeuralManager.app"
+cp LICENSE "$package/LICENSE"
+cp docs/app/README.md "$package/README.md"
+ditto -c -k --keepParent "$package" "$zip"
 
 if [[ "$publish" == "--publish" ]]; then
   gh release create "$tag" "$zip" \

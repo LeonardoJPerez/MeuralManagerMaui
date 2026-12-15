@@ -11,6 +11,7 @@ try {
         -p:WindowsAppSDKSelfContained=true -o $Output
     if ($LASTEXITCODE) { throw "Publish failed with exit code $LASTEXITCODE" }
     Copy-Item LICENSE $Output
+    Copy-Item docs/app/README.md (Join-Path $Output 'README.md')
     Compress-Archive -Path "$Output/*" -DestinationPath "$Output.zip" -Force
 } finally {
     Pop-Location

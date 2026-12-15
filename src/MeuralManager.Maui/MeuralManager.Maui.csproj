@@ -1,45 +1,166 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!-- Application configuration -->
   <PropertyGroup>
     <TargetFramework Condition="$([MSBuild]::IsOSPlatform('windows'))">net10.0-windows10.0.19041.0</TargetFramework>
     <TargetFramework Condition="'$(TargetFramework)' == ''">net10.0-maccatalyst</TargetFramework>
+
     <OutputType>Exe</OutputType>
     <RootNamespace>MeuralManager</RootNamespace>
     <AssemblyName>MeuralManager</AssemblyName>
+
     <UseMaui>true</UseMaui>
     <SingleProject>true</SingleProject>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <ApplicationTitle>MeuralManager</ApplicationTitle>
-    <ApplicationId>com.leonardojperez.meuralmanager</ApplicationId>
-    <ApplicationDisplayVersion>1.17.0</ApplicationDisplayVersion>
+
+    <ApplicationTitle>Meural Manager (Unofficial)</ApplicationTitle>
+    <ApplicationId>com.crankysoftware.meuralmanager</ApplicationId>
+    <ApplicationDisplayVersion>1.18.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
+
     <WindowsPackageType>None</WindowsPackageType>
     <EnableDefaultCssItems>false</EnableDefaultCssItems>
+
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">17.0</SupportedOSPlatformVersion>
+
     <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</SupportedOSPlatformVersion>
+
     <TargetPlatformMinVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">10.0.17763.0</TargetPlatformMinVersion>
-    <UseInterpreter Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">true</UseInterpreter>
-    <MtouchLink Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">None</MtouchLink>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(MeuralUniversal)' == 'true'">
+
+  <!-- Mac Catalyst configuration -->
+  <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">
+
+    <UseInterpreter>true</UseInterpreter>
+    <MtouchLink>None</MtouchLink>
+
+    <CreatePackage>false</CreatePackage>
+    <EnablePackageSigning>false</EnablePackageSigning>
+
+    <!-- Developer ID signing is explicitly enabled when publishing -->
+    <MeuralSign Condition="'$(MeuralSign)' == ''">false</MeuralSign>
+
+  </PropertyGroup>
+
+  <!-- Mac Catalyst Developer ID distribution -->
+  <PropertyGroup Condition="
+      $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'
+      and '$(Configuration)' == 'Release'
+      and '$(MeuralSign)' == 'true'">
+
+    <EnableCodeSigning>true</EnableCodeSigning>
+    <UseHardenedRuntime>true</UseHardenedRuntime>
+
+    <CodesignKey Condition="'$(CodesignKey)' == ''">Developer ID Application: CRANKYSOFTWARE LLC (BGK6K7MJU8)</CodesignKey>
+    <CodesignRequireProvisioningProfile>false</CodesignRequireProvisioningProfile>
+    <CodesignEntitlements Condition="'$(CodesignEntitlements)' == ''">Platforms/MacCatalyst/Entitlements.plist</CodesignEntitlements>
+  </PropertyGroup>
+
+  <!-- Universal Mac Catalyst application -->
+  <PropertyGroup Condition="
+      $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'
+      and '$(MeuralUniversal)' == 'true'">
+
     <RuntimeIdentifiers>maccatalyst-x64;maccatalyst-arm64</RuntimeIdentifiers>
+
   </PropertyGroup>
-  <PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows' and '$(RuntimeIdentifierOverride)' != ''">
+
+  <!-- Windows runtime override -->
+  <PropertyGroup Condition="
+      $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'
+      and '$(RuntimeIdentifierOverride)' != ''">
+
     <RuntimeIdentifier>$(RuntimeIdentifierOverride)</RuntimeIdentifier>
+
   </PropertyGroup>
-  <!-- The SDK signs the merged app. Keep its unsigned inputs separate from standalone signed bundles. -->
+
+  <!--
+    The SDK signs the merged app.
+    Keep its unsigned inputs separate from standalone signed bundles.
+  -->
   <Target Name="SetUniversalMacCatalystInputBundlePath"
           BeforeTargets="_GenerateBundleName"
-          Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst' and '$(_IsMultiRidBuild)' == 'true' and '$(AppBundleDir)' == ''">
+          Condition="
+              $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'
+              and '$(_IsMultiRidBuild)' == 'true'
+              and '$(AppBundleDir)' == ''">
+
     <PropertyGroup>
       <AppBundleDir>$(IntermediateOutputPath)universal-input/$(_AppBundleName)$(AppBundleExtension)</AppBundleDir>
     </PropertyGroup>
+
   </Target>
+
+  <!-- Project references and application resources -->
   <ItemGroup>
     <ProjectReference Include="../MeuralManager.Shared/MeuralManager.Shared.csproj" />
-    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
-    <MauiAsset Include="../../LICENSE" LogicalName="LICENSE" />
-    <MauiIcon Include="Resources/AppIcon/appicon.svg" Color="#17151b" />
+
+    <PackageReference Include="Microsoft.Maui.Controls"
+                      Version="$(MauiVersion)" />
+
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui"
+                      Version="$(MauiVersion)" />
+
+    <MauiAsset Include="../../LICENSE"
+               LogicalName="LICENSE" />
+
+    <MauiIcon Include="Resources/AppIcon/appicon.svg"
+              Color="#17151b" />
   </ItemGroup>
+  
+  <!-- Publish signed Mac Catalyst application to repository root -->
+  <Target Name="PublishSignedMacCatalystApp"
+          AfterTargets="Build"
+          Condition="
+            $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'
+            and '$(Configuration)' == 'Release'
+            and '$(MeuralSign)' == 'true'
+            and '$(DesignTimeBuild)' != 'true'
+            and '$(_IsMultiRidBuild)' != 'true'">
+
+    <PropertyGroup>
+      <MeuralPublishDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../publish'))</MeuralPublishDirectory>
+      <MeuralPublishArchitecture>$(RuntimeIdentifier)</MeuralPublishArchitecture>
+      <MeuralPublishArchitecture Condition="'$(MeuralUniversal)' == 'true'">universal</MeuralPublishArchitecture>
+      <MeuralPublishedApp>$(MeuralPublishDirectory)/$(TargetFramework)/$(MeuralPublishArchitecture)/$(AssemblyName).app</MeuralPublishedApp>
+    </PropertyGroup>
+
+    <!-- Ensure the application bundle exists -->
+    <Error Condition="!Exists('$(AppBundleDir)/Contents/Info.plist')"
+           Text="Application bundle not found: $(AppBundleDir)" />
+
+    <Message Text="Verifying signed application..."
+             Importance="high" />
+
+    <!-- Verify the original application signature -->
+    <Exec Command="/usr/bin/codesign --verify --deep --strict --verbose=2 &quot;$(AppBundleDir)&quot;" />
+
+    <!-- Prepare destination directory -->
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(MeuralPublishedApp)'))" />
+
+    <!-- Remove previous application bundle -->
+    <RemoveDir Directories="$(MeuralPublishedApp)"
+               Condition="Exists('$(MeuralPublishedApp)')" />
+
+    <!-- Copy application preserving macOS bundle metadata -->
+    <Exec Command="/usr/bin/ditto &quot;$(AppBundleDir)&quot; &quot;$(MeuralPublishedApp)&quot;" />
+
+    <!-- Copy distribution documentation -->
+    <ItemGroup>
+      <MeuralDistributionFiles Include="$(MSBuildProjectDirectory)/../../docs/app/README.md" />
+      <MeuralDistributionFiles Include="$(MSBuildProjectDirectory)/../../LICENSE" />
+    </ItemGroup>
+
+    <Copy SourceFiles="@(MeuralDistributionFiles)"
+          DestinationFolder="$([System.IO.Path]::GetDirectoryName('$(MeuralPublishedApp)'))"
+          SkipUnchangedFiles="true" />
+
+    <!-- Verify the copied application signature -->
+    <Exec Command="/usr/bin/codesign --verify --deep --strict --verbose=2 &quot;$(MeuralPublishedApp)&quot;" />
+
+    <Message Text="Signed application published to: $(MeuralPublishedApp)"
+             Importance="high" />
+  </Target>
+  
 </Project>

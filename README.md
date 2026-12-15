@@ -78,7 +78,7 @@ management.
   Set each frame's orientation in Settings and the crop tool opens on the right format for the
   frames a playlist is installed on
 - Get an AI-suggested name for an image (Claude or ChatGPT)
-- Configure Ollama as another AI naming provider in Settings with a local/private server URL and a vision-capable model (no cloud API key needed)
+- Configure Ollama as another AI naming provider in Settings, load the models available on its local/private server, and select a vision-capable model (no cloud API key needed)
 - Select multiple images and download them as a ZIP
 - Pane sizes are remembered across visits
 

@@ -6,7 +6,7 @@ The .NET 10 SDK version is pinned in [global.json](../global.json). Run the buil
 
 1. Install the .NET SDK, an Xcode version compatible with the .NET Apple workload, and the Xcode command-line components. The local build used .NET SDK 10.0.405 and Xcode 27.2.
 2. Run `dotnet workload install maui-maccatalyst`, then `scripts/publish-macos.sh arm64`.
-3. Extract `publish/macos-arm64/MeuralManager-macos-arm64.zip` with Finder or `ditto -x -k`, move the app to Applications if desired, and open it. An app built locally can also be launched with `open publish/macos-arm64/MeuralManager.app`.
+3. Extract `publish/macos-arm64/MeuralManager-macos-arm64.zip` with Finder or `ditto -x -k`. The extracted `MeuralManager` folder contains the app, an end-user `README.md`, and `LICENSE`. Move `MeuralManager.app` to Applications if desired, and open it. An app built locally can also be launched with `open publish/macos-arm64/MeuralManager.app`.
 4. For the Canvas toolbar, enable Local Network access for MeuralManager in System Settings if prompted. SQLite and cached media live in the platform app-data directory. MAUI uses Keychain on Mac Catalyst and Windows data protection for stored credentials. See [MAUI secure storage](https://learn.microsoft.com/dotnet/maui/platform-integration/storage/secure-storage?view=net-maui-10.0). Backup ZIPs are saved to Downloads.
 
 The same script accepts `x64` and `universal`. An Intel or universal build can be used where the chosen Xcode/workload still supports Intel Mac Catalyst. The universal script checks both slices with `lipo`. macOS 14 or newer is the deployment target. The Mac uses its system WKWebView and the runtime inside the bundle.

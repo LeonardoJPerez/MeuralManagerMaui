@@ -333,15 +333,42 @@
     {
         <label class="field">
             <span>Ollama server URL</span>
-            <input class="text-input" type="url" autocomplete="url" @bind="_ollamaUrl" @bind:event="oninput" placeholder="@AiSettings.DefaultOllamaUrl" />
+            <input class="text-input" type="url" autocomplete="url" value="@_ollamaUrl" @oninput="OnOllamaUrlInput" placeholder="@AiSettings.DefaultOllamaUrl" />
         </label>
 
         <label class="field">
             <span>Vision model</span>
-            <input class="text-input" autocomplete="off" @bind="_ollamaModel" @bind:event="oninput" placeholder="@AiSettings.DefaultOllamaModel" />
+            <select class="text-input" @bind="_ollamaModel" aria-label="Ollama vision model">
+                <option value="">Load models and choose one</option>
+                @if (!string.IsNullOrWhiteSpace(_ollamaModel) && !_ollamaModels.Contains(_ollamaModel, StringComparer.OrdinalIgnoreCase))
+                {
+                    <option value="@_ollamaModel">@_ollamaModel (current; not in the loaded list)</option>
+                }
+                @foreach (var model in _ollamaModels)
+                {
+                    <option value="@model">@model</option>
+                }
+            </select>
         </label>
+        <div class="immich-settings-actions">
+            <button type="button" class="btn btn-secondary" @onclick="LoadOllamaModelsAsync" disabled="@_loadingOllamaModels">
+                @(_loadingOllamaModels ? "Loading models…" : "Load models")
+            </button>
+            @if (_ollamaModelsLoaded && _ollamaError is null && _ollamaModels.Count > 0)
+            {
+                <span class="muted">@_ollamaModels.Count model(s) available</span>
+            }
+        </div>
+        @if (_ollamaError is not null)
+        {
+            <p class="immich-error" role="alert">@_ollamaError</p>
+        }
+        else if (_ollamaModelsLoaded && _ollamaModels.Count == 0)
+        {
+            <p class="muted setting-description" role="status">No models found. Install a vision model on Ollama, then load models again.</p>
+        }
         <p class="muted setting-description">
-            Use a vision-capable model installed on your Ollama server (for example, pull <code>llava</code> first).
+            Select a vision-capable model installed on the Ollama server (for example, pull <code>llava</code> first).
             In the web app, Ollama must be reachable from the server and resolve to localhost or a private network address.
             The selected model receives the image for naming; no cloud API key is needed.
         </p>
@@ -390,6 +417,10 @@
     private string _openAiModel = "";
     private string _ollamaUrl = AiSettings.DefaultOllamaUrl;
     private string _ollamaModel = AiSettings.DefaultOllamaModel;
+    private List<string> _ollamaModels = [];
+    private bool _loadingOllamaModels;
+    private bool _ollamaModelsLoaded;
+    private string? _ollamaError;
     private bool _savingAi;
     private bool _aiSaved;
     private bool _hasClaudeKey, _hasOpenAiKey;
@@ -592,6 +623,39 @@
         _hasClaudeKey = _hasOpenAiKey = false;
         _claudeApiKey = _openAiApiKey = "";
         await RefreshUnreadableAsync();
+    }
+
+    private void OnOllamaUrlInput(ChangeEventArgs e)
+    {
+        var url = e.Value?.ToString() ?? "";
+        if (!string.Equals(url, _ollamaUrl, StringComparison.Ordinal))
+        {
+            _ollamaModels = [];
+            _ollamaModelsLoaded = false;
+            _ollamaError = null;
+        }
+        _ollamaUrl = url;
+    }
+
+    private async Task LoadOllamaModelsAsync()
+    {
+        _loadingOllamaModels = true;
+        _ollamaError = null;
+        _ollamaModelsLoaded = false;
+        try
+        {
+            _ollamaModels = (await ImageNamingService.GetOllamaModelsAsync(_ollamaUrl.Trim(), CancellationToken.None)).ToList();
+            _ollamaModelsLoaded = true;
+        }
+        catch (AiNamingException ex)
+        {
+            _ollamaModels = [];
+            _ollamaError = ex.Message;
+        }
+        finally
+        {
+            _loadingOllamaModels = false;
+        }
     }
 
     private async Task SaveAiSettingsAsync()

@@ -17,6 +17,42 @@ public sealed class AiNamingException(string message) : Exception(message);
 // MeuralApiClient.RenameItemAsync, the same way a manual rename works.
 public static class ImageNamingService
 {
+    public static async Task<IReadOnlyList<string>> GetOllamaModelsAsync(string serverUrl, CancellationToken ct)
+    {
+        var baseUri = ParseOllamaServerUrl(serverUrl);
+        using var http = new HttpClient(NetworkTargets.LocalServiceHandler()) { Timeout = TimeSpan.FromSeconds(15) };
+        var endpoint = new Uri(baseUri.AbsoluteUri.TrimEnd('/') + "/api/tags");
+
+        try
+        {
+            using var response = await http.GetAsync(endpoint, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+            if (!response.IsSuccessStatusCode)
+                throw new AiNamingException($"Could not list Ollama models ({(int)response.StatusCode}): {body}");
+
+            var parsed = JsonSerializer.Deserialize<OllamaTagsResponse>(body);
+            return (parsed?.Models ?? [])
+                .Select(model => string.IsNullOrWhiteSpace(model.Name) ? model.Model : model.Name)
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => name!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+        }
+        catch (AiNamingException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new AiNamingException("Timed out while connecting to the Ollama server.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new AiNamingException($"Could not connect to Ollama: {ex.Message}");
+        }
+    }
+
     public static async Task<string> SuggestNameAsync(
         AiSettings settings, string imageUrl, string? playlistName, IProgress<string>? progress, CancellationToken ct)
     {
@@ -181,14 +217,15 @@ public static class ImageNamingService
         [property: JsonPropertyName("images")] string[] Images);
     private sealed record OllamaChatResponse([property: JsonPropertyName("message")] OllamaChatMessageResponse? Message);
     private sealed record OllamaChatMessageResponse([property: JsonPropertyName("content")] string? Content);
+    private sealed record OllamaTagsResponse([property: JsonPropertyName("models")] List<OllamaModelInfo>? Models);
+    private sealed record OllamaModelInfo(
+        [property: JsonPropertyName("name")] string? Name,
+        [property: JsonPropertyName("model")] string? Model);
 
     private static async Task<string> SuggestViaOllamaAsync(
         string serverUrl, string model, string base64Image, string prompt, CancellationToken ct)
     {
-        if (!Uri.TryCreate(serverUrl, UriKind.Absolute, out var baseUri) ||
-            baseUri.Scheme is not ("http" or "https") || baseUri.UserInfo.Length != 0 ||
-            baseUri.Query.Length != 0 || baseUri.Fragment.Length != 0)
-            throw new AiNamingException("Enter a valid Ollama server URL without credentials, query, or fragment.");
+        var baseUri = ParseOllamaServerUrl(serverUrl);
         if (string.IsNullOrWhiteSpace(model))
             throw new AiNamingException("Enter an Ollama vision model in Settings.");
 
@@ -217,6 +254,15 @@ public static class ImageNamingService
                 throw new AiNamingException("Ollama didn't return a name.");
             return parsed.Message.Content;
         }
+    }
+
+    private static Uri ParseOllamaServerUrl(string serverUrl)
+    {
+        if (!Uri.TryCreate(serverUrl, UriKind.Absolute, out var baseUri) ||
+            baseUri.Scheme is not ("http" or "https") || baseUri.UserInfo.Length != 0 ||
+            baseUri.Query.Length != 0 || baseUri.Fragment.Length != 0)
+            throw new AiNamingException("Enter a valid Ollama server URL without credentials, query, or fragment.");
+        return baseUri;
     }
 
     private static async Task<string> SuggestViaChatGptAsync(

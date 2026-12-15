@@ -35,4 +35,10 @@ if ! mv "$staging/MeuralManager.app" "$output/MeuralManager.app"; then
   exit 1
 fi
 cp LICENSE "$output/LICENSE"
-ditto -c -k --keepParent "$bundle" "$output/MeuralManager-macos-$architecture.zip"
+cp docs/app/README.md "$output/README.md"
+package="$staging/MeuralManager"
+mkdir -p "$package"
+ditto "$bundle" "$package/MeuralManager.app"
+cp LICENSE "$package/LICENSE"
+cp docs/app/README.md "$package/README.md"
+ditto -c -k --keepParent "$package" "$output/MeuralManager-macos-$architecture.zip"

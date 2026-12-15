@@ -13,6 +13,7 @@ for rid in "$@"; do
   dotnet publish src/MeuralManager.Web -c Release -r "$rid" --self-contained true \
     -m:1 -p:PublishSingleFile=false -o "$output"
   cp LICENSE "$output/LICENSE"
+  cp docs/app/README.md "$output/README.md"
   if [[ "$rid" == win-* ]]; then
     cp scripts/start-web.ps1 "$output/"
   else
